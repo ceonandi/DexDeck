@@ -3,9 +3,14 @@ name: Build Debug APK
 on:
   push:
     branches: [ main, master ]
+    tags:
+      - "v*"
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -33,9 +38,35 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: DeXDeck-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: DeXDeck ${{ github.ref_name }}
+          body: |
+            ## DeXDeck ${{ github.ref_name }}
+
+            First public build of **DeXDeck** — local PhoneBox-style desk control for Samsung DeX.
+
+            ### Install
+            1. Download `app-debug.apk` from the assets below
+            2. Install on the **DeX tablet** (HOST mode) and **controller phone** (CLIENT mode)
+            3. Same Wi‑Fi required
+
+            ### Modes
+            - **HOST** — tablet: WebSocket server on port 8765, telemetry, Accessibility / media control
+            - **CLIENT** — phone: landscape dashboard, remote controls
+
+            See README for pairing steps (PIN + local IP).
+          files: app/build/outputs/apk/debug/*.apk
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
