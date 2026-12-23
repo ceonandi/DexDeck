@@ -1,8 +1,8 @@
 package com.dexdeck.app.ui.components
 
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -16,23 +16,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dexdeck.app.ui.theme.Border
 import com.dexdeck.app.ui.theme.CardBg
-import com.dexdeck.app.ui.theme.TextPrimary
 import com.dexdeck.app.ui.theme.TextSecondary
 
 @Composable
 fun DexCard(
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
+    content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        modifier = modifier
-            .border(1.dp, Border, RoundedCornerShape(16.dp)),
+        modifier = modifier.border(1.dp, Border, RoundedCornerShape(16.dp)),
         shape = RoundedCornerShape(16.dp),
         color = CardBg
     ) {
-        Box(modifier = Modifier.padding(16.dp)) {
-            content()
-        }
+        Column(modifier = Modifier.padding(16.dp), content = content)
     }
 }
 
