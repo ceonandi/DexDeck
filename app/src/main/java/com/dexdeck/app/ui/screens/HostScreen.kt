@@ -1,6 +1,5 @@
 package com.dexdeck.app.ui.screens
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -85,17 +85,24 @@ fun HostScreen(vm: MainViewModel) {
         return
     }
 
+    val statusText = when {
+        !serverRunning -> "OFF"
+        clients > 0 -> "ON · $clients client${if (clients == 1) "" else "s"}"
+        else -> "ON · waiting"
+    }
+    val statusColor = if (serverRunning) Success else TextSecondary
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 28.dp, vertical = 20.dp)
     ) {
-        // ── Header ──────────────────────────────────────────────
+        // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "DeXDeck Host",
                     color = TextPrimary,
@@ -108,22 +115,14 @@ fun HostScreen(vm: MainViewModel) {
                     fontSize = 13.sp
                 )
             }
-            StatusPill(
-                text = if (serverRunning) {
-                    if (clients > 0) "ON · $clients client${if (clients == 1) "" else "s"}"
-                    else "ON · waiting"
-                } else {
-                    "OFF"
-                },
-                color = if (serverRunning) Success else TextSecondary
-            )
-            Spacer(Modifier.width(8.dp))
+            StatusPill(text = statusText, color = statusColor)
+            Spacer(modifier = Modifier.width(8.dp))
             IconButton(
                 onClick = { showSettings = true },
                 modifier = Modifier.size(44.dp)
             ) {
                 Icon(
-                    Icons.Default.Settings,
+                    imageVector = Icons.Default.Settings,
                     contentDescription = "Settings",
                     tint = TextSecondary,
                     modifier = Modifier.size(22.dp)
@@ -131,16 +130,16 @@ fun HostScreen(vm: MainViewModel) {
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
-        // ── Two-column body (landscape-friendly) ───────────────
+        // Two columns
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
             horizontalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // LEFT: Connection + controls
+            // Left: connection
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -149,11 +148,11 @@ fun HostScreen(vm: MainViewModel) {
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 DexCard(modifier = Modifier.fillMaxWidth()) {
-                    SectionLabel("Connection")
-                    Spacer(Modifier.height(14.dp))
+                    SectionLabel(text = "Connection")
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     Text("Local address", color = TextSecondary, fontSize = 12.sp)
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "ws://$localIp:${DexDeckHostService.PORT}",
@@ -170,7 +169,7 @@ fun HostScreen(vm: MainViewModel) {
                             modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
-                                Icons.Default.Refresh,
+                                imageVector = Icons.Default.Refresh,
                                 contentDescription = "Refresh IP",
                                 tint = Accent,
                                 modifier = Modifier.size(20.dp)
@@ -178,27 +177,27 @@ fun HostScreen(vm: MainViewModel) {
                         }
                     }
 
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
                     HorizontalDivider(color = Border)
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
 
                     Text("Pairing PIN", color = TextSecondary, fontSize = 12.sp)
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         OutlinedTextField(
                             value = pinEdit,
-                            onValueChange = {
-                                if (it.length <= 4 && it.all { c -> c.isDigit() }) pinEdit = it
+                            onValueChange = { v ->
+                                if (v.length <= 4 && v.all { it.isDigit() }) pinEdit = v
                             },
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.NumberPassword
                             ),
                             singleLine = true,
                             modifier = Modifier.width(110.dp),
-                            textStyle = androidx.compose.ui.text.TextStyle(
+                            textStyle = TextStyle(
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace,
@@ -220,9 +219,7 @@ fun HostScreen(vm: MainViewModel) {
                             Text("Save", fontSize = 14.sp)
                         }
                         OutlinedButton(
-                            onClick = {
-                                vm.regeneratePin()
-                            },
+                            onClick = { vm.regeneratePin() },
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.height(48.dp)
                         ) {
@@ -230,7 +227,7 @@ fun HostScreen(vm: MainViewModel) {
                         }
                     }
 
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(modifier = Modifier.height(22.dp))
 
                     if (serverRunning) {
                         Button(
@@ -258,7 +255,7 @@ fun HostScreen(vm: MainViewModel) {
                 }
             }
 
-            // RIGHT: Setup checklist
+            // Right: checklist
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -267,14 +264,14 @@ fun HostScreen(vm: MainViewModel) {
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 DexCard(modifier = Modifier.fillMaxWidth()) {
-                    SectionLabel("Setup checklist")
-                    Spacer(Modifier.height(6.dp))
+                    SectionLabel(text = "Setup checklist")
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = "Grant these once on the tablet so the host can control DeX.",
                         color = TextSecondary,
                         fontSize = 13.sp
                     )
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     ChecklistRow(
                         title = "Accessibility",
@@ -282,9 +279,9 @@ fun HostScreen(vm: MainViewModel) {
                         ok = permA11y,
                         onFix = { vm.openAccessibilitySettings() }
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     HorizontalDivider(color = Border.copy(alpha = 0.6f))
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     ChecklistRow(
                         title = "Notification access",
@@ -292,9 +289,9 @@ fun HostScreen(vm: MainViewModel) {
                         ok = permNl,
                         onFix = { vm.openNotificationListenerSettings() }
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     HorizontalDivider(color = Border.copy(alpha = 0.6f))
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     ChecklistRow(
                         title = "App notifications",
@@ -303,7 +300,7 @@ fun HostScreen(vm: MainViewModel) {
                         onFix = { vm.openNotificationSettings() }
                     )
 
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
                     OutlinedButton(
                         onClick = { vm.refreshPermissions() },
                         shape = RoundedCornerShape(12.dp),
@@ -312,12 +309,12 @@ fun HostScreen(vm: MainViewModel) {
                             .height(48.dp)
                     ) {
                         Icon(
-                            Icons.Default.Refresh,
+                            imageVector = Icons.Default.Refresh,
                             contentDescription = null,
                             tint = Accent,
                             modifier = Modifier.size(18.dp)
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text("Refresh status", fontSize = 14.sp)
                     }
                 }
@@ -343,7 +340,7 @@ private fun ChecklistRow(
             tint = if (ok) Success else Warning,
             modifier = Modifier.size(28.dp)
         )
-        Spacer(Modifier.width(14.dp))
+        Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -353,7 +350,7 @@ private fun ChecklistRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
                 color = TextSecondary,
@@ -362,7 +359,7 @@ private fun ChecklistRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         if (!ok) {
             Button(
                 onClick = onFix,
@@ -400,12 +397,12 @@ fun SettingsOverlay(
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
                 Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
                     tint = TextPrimary
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = "Settings",
                 color = TextPrimary,
@@ -413,17 +410,17 @@ fun SettingsOverlay(
                 fontWeight = FontWeight.Bold
             )
         }
-        Spacer(Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(28.dp))
         DexCard(modifier = Modifier.widthIn(max = 480.dp)) {
-            SectionLabel("Mode")
-            Spacer(Modifier.height(10.dp))
+            SectionLabel(text = "Mode")
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = "Current: ${currentMode.name}",
                 color = TextPrimary,
                 fontWeight = FontWeight.Medium,
                 fontSize = 16.sp
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(18.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (currentMode != AppMode.HOST) {
                     Button(
