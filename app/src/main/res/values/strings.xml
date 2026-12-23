@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DeXDeck</string>
+    <string name="accessibility_service_description">DeXDeck needs Accessibility access to perform global navigation actions (Home, Back, Recents, Notifications, Quick Settings, Lock) on the DeX host.</string>
+    <string name="host_notification_channel">DeXDeck Host</string>
+    <string name="host_notification_title">DeXDeck Host running</string>
+    <string name="host_notification_text">WebSocket server listening for controller</string>
+</resources>
