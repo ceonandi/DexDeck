@@ -31,7 +31,8 @@ class TelemetryCollector(private val context: Context) {
             addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
-            addAction(AudioManager.VOLUME_CHANGED_ACTION)
+            // VOLUME_CHANGED_ACTION is a hidden system API; use the public string form
+            addAction("android.media.VOLUME_CHANGED_ACTION")
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             context.registerReceiver(batteryReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
