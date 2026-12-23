@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -61,18 +62,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         refreshPermissions()
         refreshLocalIp()
+
+        // Only poll while in HOST mode; keep interval gentle to avoid UI jank
         viewModelScope.launch {
-            var tick = 0
-            while (true) {
-                delay(3_000)
-                tick++
-                if (mode.value == AppMode.HOST) {
-                    _connectedClients.value = DexDeckHostService.instance?.getConnectedClients() ?: 0
-                    // Permissions / IP change rarely — every ~9s
+            mode.collectLatest { current ->
+                if (current != AppMode.HOST) {
+                    _connectedClients.value = 0
+                    return@collectLatest
+                }
+                var tick = 0
+                while (mode.value == AppMode.HOST) {
+                    _connectedClients.value =
+                        DexDeckHostService.instance?.getConnectedClients() ?: 0
+                    // Permissions & IP: every ~15s
                     if (tick % 3 == 0) {
                         refreshPermissions()
                         refreshLocalIp()
                     }
+                    tick++
+                    delay(5_000)
                 }
             }
         }
