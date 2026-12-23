@@ -21,6 +21,7 @@ import com.dexdeck.app.protocol.TelemetryPayload
 import com.dexdeck.app.service.DexDeckAccessibilityService
 import com.dexdeck.app.service.DexDeckHostService
 import com.dexdeck.app.service.DexDeckNotificationListener
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -32,12 +33,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val prefs = AppPreferences(application)
 
-    val mode = prefs.modeFlow.stateIn(viewModelScope, SharingStarted.Eagerly, AppMode.UNSET)
-    val pin = prefs.pinFlow.stateIn(viewModelScope, SharingStarted.Eagerly, "0000")
-    val hostIp = prefs.hostIpFlow.stateIn(viewModelScope, SharingStarted.Eagerly, "")
-    val hostPort = prefs.hostPortFlow.stateIn(viewModelScope, SharingStarted.Eagerly, 8765)
-    val lastPin = prefs.lastPinFlow.stateIn(viewModelScope, SharingStarted.Eagerly, "")
-    val serverRunning = prefs.serverRunningFlow.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val mode = prefs.modeFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppMode.UNSET)
+    val pin = prefs.pinFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "0000")
+    val hostIp = prefs.hostIpFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+    val hostPort = prefs.hostPortFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 8765)
+    val lastPin = prefs.lastPinFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+    val serverRunning = prefs.serverRunningFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     private val clientWs = ClientWebSocket(viewModelScope)
     val connectionState: StateFlow<ConnectionState> = clientWs.state
@@ -61,12 +62,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshPermissions()
         refreshLocalIp()
         viewModelScope.launch {
+            var tick = 0
             while (true) {
-                kotlinx.coroutines.delay(1500)
-                _connectedClients.value = DexDeckHostService.instance?.getConnectedClients() ?: 0
+                delay(3_000)
+                tick++
                 if (mode.value == AppMode.HOST) {
-                    refreshPermissions()
-                    refreshLocalIp()
+                    _connectedClients.value = DexDeckHostService.instance?.getConnectedClients() ?: 0
+                    // Permissions / IP change rarely — every ~9s
+                    if (tick % 3 == 0) {
+                        refreshPermissions()
+                        refreshLocalIp()
+                    }
                 }
             }
         }
