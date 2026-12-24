@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlin.random.Random
 
@@ -38,13 +39,21 @@ class AppPreferences(private val context: Context) {
     }
 
     val pinFlow: Flow<String> = context.dataStore.data.map { prefs ->
-        prefs[Keys.PIN] ?: generateDefaultPin()
+        prefs[Keys.PIN] ?: "0000"
     }
 
     val hostIpFlow: Flow<String> = context.dataStore.data.map { it[Keys.HOST_IP] ?: "" }
     val hostPortFlow: Flow<Int> = context.dataStore.data.map { it[Keys.HOST_PORT] ?: 8765 }
     val lastPinFlow: Flow<String> = context.dataStore.data.map { it[Keys.LAST_PIN] ?: "" }
     val serverRunningFlow: Flow<Boolean> = context.dataStore.data.map { it[Keys.SERVER_RUNNING] ?: false }
+
+    suspend fun ensurePin(): String {
+        val existing = context.dataStore.data.first()[Keys.PIN]
+        if (!existing.isNullOrBlank()) return existing
+        val pin = generateDefaultPin()
+        context.dataStore.edit { it[Keys.PIN] = pin }
+        return pin
+    }
 
     suspend fun setMode(mode: AppMode) {
         context.dataStore.edit { it[Keys.MODE] = mode.name }
