@@ -83,13 +83,6 @@ class ClientWebSocket(
         doConnect()
     }
 
-    /**
-     * Accepts:
-     * - 192.168.1.10
-     * - 192.168.1.10:8765
-     * - ws://192.168.1.10:8765
-     * Rejects incomplete values like "192." or "192.168".
-     */
     private fun parseHostAndPort(raw: String, defaultPort: Int): Pair<String, Int>? {
         var s = raw.trim()
             .replace('\u3002', '.')
@@ -99,25 +92,27 @@ class ClientWebSocket(
             .removePrefix("wss://")
             .removePrefix("http://")
             .removePrefix("https://")
-        s = s.substringBefore("/")
-        s = s.trim()
+        s = s.substringBefore("/").trim()
 
         var port = defaultPort.coerceIn(1, 65535)
-        val withPort = Regex("""^(\\d{1,3}(?:\\.\\d{1,3}){3}):(\\d{1,5})$""").matchEntire(s)
+        val withPort = Regex("^(\\d{1,3}(?:\\.\\d{1,3}){3}):(\\d{1,5})$").matchEntire(s)
         if (withPort != null) {
             s = withPort.groupValues[1]
             port = withPort.groupValues[2].toIntOrNull()?.coerceIn(1, 65535) ?: defaultPort
         }
 
-        // Keep only digits and dots for IPv4 host
         s = s.filter { it.isDigit() || it == '.' }
 
-        val ipv4 = Regex("""^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$""").matchEntire(s)
+        val ipv4 = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$").matchEntire(s)
             ?: return null
-        val octets = ipv4.groupValues.drop(1).map { it.toIntOrNull() ?: return null }
+        val octets = listOf(
+            ipv4.groupValues[1].toIntOrNull() ?: return null,
+            ipv4.groupValues[2].toIntOrNull() ?: return null,
+            ipv4.groupValues[3].toIntOrNull() ?: return null,
+            ipv4.groupValues[4].toIntOrNull() ?: return null
+        )
         if (octets.any { it !in 0..255 }) return null
-        // Reject obviously incomplete / nonsense
-        if (octets == listOf(0, 0, 0, 0)) return null
+        if (octets.all { it == 0 }) return null
 
         return s to port
     }
@@ -155,7 +150,6 @@ class ClientWebSocket(
             _state.value = ConnectionState.DISCONNECTED
             return
         }
-        // Build URL safely — never pass a partial host to OkHttp
         val httpCheck = "http://$hostIp:$hostPort/".toHttpUrlOrNull()
         if (httpCheck == null || httpCheck.host != hostIp) {
             _lastError.value = "Invalid host: $hostIp"
