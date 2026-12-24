@@ -10,6 +10,15 @@ data class AppEntry(
 )
 
 @Serializable
+data class NotificationEntry(
+    val key: String,
+    val packageName: String,
+    val title: String,
+    val text: String,
+    val postTimeMs: Long = 0L
+)
+
+@Serializable
 data class TelemetryPayload(
     val batteryPercent: Int = 0,
     val isCharging: Boolean = false,
@@ -19,6 +28,7 @@ data class TelemetryPayload(
     val mediaArtist: String? = null,
     val isPlaying: Boolean = false,
     val installedApps: List<AppEntry> = emptyList(),
+    val notifications: List<NotificationEntry> = emptyList(),
     val timestampMs: Long = System.currentTimeMillis()
 )
 
@@ -38,7 +48,18 @@ enum class ControlAction {
     @SerialName("GLOBAL_QUICK_SETTINGS") GLOBAL_QUICK_SETTINGS,
     @SerialName("LOCK_SCREEN") LOCK_SCREEN,
     @SerialName("LAUNCH_APP") LAUNCH_APP,
-    @SerialName("REFRESH_STATE") REFRESH_STATE
+    @SerialName("REFRESH_STATE") REFRESH_STATE,
+    /** stringValue = text to insert into focused field on host */
+    @SerialName("TYPE_TEXT") TYPE_TEXT,
+    /** stringValue = "x,y" normalized 0..1 screen coords */
+    @SerialName("GESTURE_TAP") GESTURE_TAP,
+    /** stringValue = "x1,y1,x2,y2" normalized; intValue = durationMs optional */
+    @SerialName("GESTURE_SWIPE") GESTURE_SWIPE,
+    /** stringValue = "x,y" normalized */
+    @SerialName("GESTURE_LONG_PRESS") GESTURE_LONG_PRESS,
+    /** stringValue = notification key */
+    @SerialName("DISMISS_NOTIFICATION") DISMISS_NOTIFICATION,
+    @SerialName("CLEAR_NOTIFICATIONS") CLEAR_NOTIFICATIONS
 }
 
 @Serializable
