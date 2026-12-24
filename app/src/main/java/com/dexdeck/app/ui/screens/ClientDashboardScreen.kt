@@ -1,12 +1,18 @@
 package com.dexdeck.app.ui.screens
 
+import android.graphics.ImageDecoder
+import android.os.Build
+import android.provider.MediaStore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,8 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,6 +32,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BatteryFull
+import androidx.compose.material.icons.filled.ClearAll
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Keyboard
@@ -42,6 +48,9 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SettingsSuggest
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material.icons.filled.VolumeOff
@@ -67,18 +76,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dexdeck.app.MainViewModel
 import com.dexdeck.app.client.ConnectionState
 import com.dexdeck.app.data.AppMode
+import com.dexdeck.app.data.AppPreferences
 import com.dexdeck.app.protocol.ControlAction
+import com.dexdeck.app.protocol.TelemetryPayload
 import com.dexdeck.app.ui.components.DexCard
 import com.dexdeck.app.ui.components.SectionLabel
 import com.dexdeck.app.ui.components.StatusPill
@@ -91,9 +107,11 @@ import com.dexdeck.app.ui.theme.Success
 import com.dexdeck.app.ui.theme.TextPrimary
 import com.dexdeck.app.ui.theme.TextSecondary
 import com.dexdeck.app.ui.theme.Warning
+import com.dexdeck.app.util.QrUtil
+import kotlin.math.sqrt
 
 private enum class ClientPanel {
-    MULTIMEDIA, NAV, NUMPAD, PRESENTER, APPS
+    TRACKPAD, KEYBOARD, MULTIMEDIA, NAV, NOTIFICATIONS, APPS, NUMPAD, PRESENTER
 }
 
 @Composable
@@ -104,10 +122,11 @@ fun ClientDashboardScreen(vm: MainViewModel) {
     val savedPort by vm.hostPort.collectAsState()
     val savedPin by vm.lastPin.collectAsState()
     val error by vm.lastError.collectAsState()
+    val favorites by vm.favoriteApps.collectAsState()
 
     var showConnect by remember { mutableStateOf(true) }
     var showSettings by remember { mutableStateOf(false) }
-    var panel by remember { mutableStateOf(ClientPanel.MULTIMEDIA) }
+    var panel by remember { mutableStateOf(ClientPanel.TRACKPAD) }
 
     LaunchedEffect(conn) {
         if (conn == ConnectionState.CONNECTED) showConnect = false
@@ -141,32 +160,31 @@ fun ClientDashboardScreen(vm: MainViewModel) {
     }
 
     Row(modifier = Modifier.fillMaxSize().background(Bg)) {
-        // Side menu (like the reference controls list)
         Column(
             modifier = Modifier
-                .width(200.dp)
+                .width(188.dp)
                 .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text("Controls", color = TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+            Text("Controls", color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+            SideItem("Trackpad", Icons.Default.TouchApp, panel == ClientPanel.TRACKPAD) { panel = ClientPanel.TRACKPAD }
+            SideItem("Keyboard", Icons.Default.Keyboard, panel == ClientPanel.KEYBOARD) { panel = ClientPanel.KEYBOARD }
             SideItem("Multimedia", Icons.Default.Tv, panel == ClientPanel.MULTIMEDIA) { panel = ClientPanel.MULTIMEDIA }
             SideItem("Navigation", Icons.Default.Mouse, panel == ClientPanel.NAV) { panel = ClientPanel.NAV }
+            SideItem("Notifications", Icons.Default.Notifications, panel == ClientPanel.NOTIFICATIONS) { panel = ClientPanel.NOTIFICATIONS }
+            SideItem("Apps", Icons.Default.Apps, panel == ClientPanel.APPS) { panel = ClientPanel.APPS }
             SideItem("Numpad", Icons.Default.Dialpad, panel == ClientPanel.NUMPAD) { panel = ClientPanel.NUMPAD }
             SideItem("Presenter", Icons.Default.PresentToAll, panel == ClientPanel.PRESENTER) { panel = ClientPanel.PRESENTER }
-            SideItem("Apps", Icons.Default.Apps, panel == ClientPanel.APPS) { panel = ClientPanel.APPS }
-            Spacer(Modifier.height(12.dp))
-            Text("System", color = TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+            Spacer(Modifier.height(10.dp))
+            Text("System", color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
             SideItem("Reconnect", Icons.Default.SettingsSuggest, false) { showConnect = true }
             SideItem("Settings", Icons.Default.Settings, false) { showSettings = true }
         }
 
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .padding(16.dp)
+            modifier = Modifier.weight(1f).fillMaxHeight().padding(14.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 val (statusText, statusColor) = when (conn) {
@@ -186,15 +204,17 @@ fun ClientDashboardScreen(vm: MainViewModel) {
                 )
                 Text(" ${telemetry.batteryPercent}%", color = TextPrimary, fontSize = 13.sp)
             }
-
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
             when (panel) {
+                ClientPanel.TRACKPAD -> TrackpadPanel(vm)
+                ClientPanel.KEYBOARD -> KeyboardPanel(vm)
                 ClientPanel.MULTIMEDIA -> MultimediaPanel(vm, telemetry)
                 ClientPanel.NAV -> NavPanel(vm)
+                ClientPanel.NOTIFICATIONS -> NotificationsPanel(vm, telemetry)
+                ClientPanel.APPS -> AppsPanel(vm, telemetry, favorites, conn)
                 ClientPanel.NUMPAD -> NumpadPanel(vm)
                 ClientPanel.PRESENTER -> PresenterPanel(vm)
-                ClientPanel.APPS -> AppsPanel(vm, telemetry, conn)
             }
         }
     }
@@ -203,23 +223,197 @@ fun ClientDashboardScreen(vm: MainViewModel) {
 @Composable
 private fun SideItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
     val bg = if (selected) Accent.copy(alpha = 0.25f) else Color.Transparent
-    val shape = RoundedCornerShape(24.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(bg, shape)
+            .background(bg, RoundedCornerShape(22.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = if (selected) Accent else TextSecondary, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(label, color = if (selected) TextPrimary else TextSecondary, fontSize = 14.sp)
+        Icon(icon, null, tint = if (selected) Accent else TextSecondary, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(label, color = if (selected) TextPrimary else TextSecondary, fontSize = 13.sp)
     }
 }
 
 @Composable
-private fun MultimediaPanel(vm: MainViewModel, telemetry: com.dexdeck.app.protocol.TelemetryPayload) {
+private fun TrackpadPanel(vm: MainViewModel) {
+    var padSize by remember { mutableStateOf(IntSize.Zero) }
+    var last by remember { mutableStateOf<Offset?>(null) }
+    var accum by remember { mutableStateOf(Offset.Zero) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        SectionLabel(text = "Trackpad")
+        Text("Drag to swipe on host · tap / long-press", color = TextSecondary, fontSize = 12.sp)
+        Spacer(Modifier.height(10.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .background(CardBg, RoundedCornerShape(16.dp))
+                .onSizeChanged { padSize = it }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = { offset ->
+                            if (padSize.width > 0 && padSize.height > 0) {
+                                val x = offset.x / padSize.width
+                                val y = offset.y / padSize.height
+                                vm.sendCommand(ControlAction.GESTURE_TAP, stringValue = "$x,$y")
+                            }
+                        },
+                        onLongPress = { offset ->
+                            if (padSize.width > 0 && padSize.height > 0) {
+                                val x = offset.x / padSize.width
+                                val y = offset.y / padSize.height
+                                vm.sendCommand(ControlAction.GESTURE_LONG_PRESS, stringValue = "$x,$y")
+                            }
+                        }
+                    )
+                }
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = { offset ->
+                            last = offset
+                            accum = Offset.Zero
+                        },
+                        onDragEnd = {
+                            val start = last
+                            if (start != null && padSize.width > 0 && padSize.height > 0) {
+                                val end = start + accum
+                                val x1 = start.x / padSize.width
+                                val y1 = start.y / padSize.height
+                                val x2 = end.x.coerceIn(0f, padSize.width.toFloat()) / padSize.width
+                                val y2 = end.y.coerceIn(0f, padSize.height.toFloat()) / padSize.height
+                                val dist = sqrt(
+                                    (x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)
+                                )
+                                if (dist > 0.04f) {
+                                    vm.sendCommand(
+                                        ControlAction.GESTURE_SWIPE,
+                                        intValue = 280,
+                                        stringValue = "$x1,$y1,$x2,$y2"
+                                    )
+                                }
+                            }
+                            last = null
+                            accum = Offset.Zero
+                        },
+                        onDragCancel = {
+                            last = null
+                            accum = Offset.Zero
+                        },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            accum += dragAmount
+                        }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Touch surface", color = TextSecondary, fontSize = 14.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            PanelBtn("Home", Modifier.weight(1f)) { vm.sendCommand(ControlAction.GLOBAL_HOME) }
+            PanelBtn("Back", Modifier.weight(1f)) { vm.sendCommand(ControlAction.GLOBAL_BACK) }
+            PanelBtn("Recents", Modifier.weight(1f)) { vm.sendCommand(ControlAction.GLOBAL_RECENTS) }
+        }
+    }
+}
+
+@Composable
+private fun KeyboardPanel(vm: MainViewModel) {
+    var text by remember { mutableStateOf("") }
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        SectionLabel(text = "Type on host")
+        Text(
+            "Focus a text field on the tablet first, then send.",
+            color = TextSecondary,
+            fontSize = 12.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            label = { Text("Text to insert") },
+            modifier = Modifier.fillMaxWidth().height(140.dp),
+            colors = fieldColors()
+        )
+        Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = {
+                if (text.isNotEmpty()) {
+                    vm.sendCommand(ControlAction.TYPE_TEXT, stringValue = text)
+                }
+            },
+            enabled = text.isNotEmpty(),
+            colors = ButtonDefaults.buttonColors(containerColor = Accent),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().height(52.dp)
+        ) {
+            Text("Send to host", fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = { text = "" },
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().height(44.dp)
+        ) { Text("Clear") }
+    }
+}
+
+@Composable
+private fun NotificationsPanel(vm: MainViewModel, telemetry: TelemetryPayload) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            SectionLabel(text = "Notifications")
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { vm.sendCommand(ControlAction.CLEAR_NOTIFICATIONS) }) {
+                Icon(Icons.Default.ClearAll, null, tint = Accent)
+            }
+            IconButton(onClick = { vm.sendCommand(ControlAction.REFRESH_STATE) }) {
+                Icon(Icons.Default.SettingsSuggest, null, tint = TextSecondary)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (telemetry.notifications.isEmpty()) {
+            Text("No notifications (enable Notification access on host)", color = TextSecondary, fontSize = 13.sp)
+        } else {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                telemetry.notifications.forEach { n ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = CardBg,
+                        border = BorderStroke(1.dp, Border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(n.title, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (n.text.isNotBlank()) {
+                                    Text(n.text, color = TextSecondary, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                }
+                                Text(n.packageName, color = TextSecondary, fontSize = 10.sp, maxLines = 1)
+                            }
+                            IconButton(onClick = {
+                                vm.sendCommand(ControlAction.DISMISS_NOTIFICATION, stringValue = n.key)
+                            }) {
+                                Icon(Icons.Default.Close, null, tint = TextSecondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MultimediaPanel(vm: MainViewModel, telemetry: TelemetryPayload) {
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         DexCard(modifier = Modifier.fillMaxWidth()) {
             SectionLabel(text = "Now Playing")
@@ -252,11 +446,6 @@ private fun MultimediaPanel(vm: MainViewModel, telemetry: com.dexdeck.app.protoc
                     colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Border)
                 )
                 Text("${sliderVal.toInt()}%", color = TextSecondary, fontSize = 12.sp, modifier = Modifier.width(40.dp), textAlign = TextAlign.End)
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PanelBtn("Vol −", Modifier.weight(1f)) { vm.sendCommand(ControlAction.VOLUME_DOWN) }
-                PanelBtn("Vol +", Modifier.weight(1f)) { vm.sendCommand(ControlAction.VOLUME_UP) }
             }
         }
     }
@@ -299,7 +488,6 @@ private fun NavPanel(vm: MainViewModel) {
 
 @Composable
 private fun NumpadPanel(vm: MainViewModel) {
-    // Volume / media mapped numpad-style controls (no OS key injection without special perms)
     val keys = listOf(
         listOf("1", "2", "3"),
         listOf("4", "5", "6"),
@@ -308,8 +496,6 @@ private fun NumpadPanel(vm: MainViewModel) {
     )
     Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         SectionLabel(text = "Numpad")
-        Spacer(Modifier.height(8.dp))
-        Text("Sends volume / media shortcuts to the host", color = TextSecondary, fontSize = 12.sp)
         Spacer(Modifier.height(16.dp))
         keys.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 4.dp)) {
@@ -342,25 +528,35 @@ private fun NumpadPanel(vm: MainViewModel) {
 private fun PresenterPanel(vm: MainViewModel) {
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionLabel(text = "Presenter")
-        Text("Slide / media style controls for DeX presentations", color = TextSecondary, fontSize = 13.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             PanelBtn("Previous", Modifier.weight(1f).height(56.dp)) { vm.sendCommand(ControlAction.MEDIA_PREV) }
             PanelBtn("Next", Modifier.weight(1f).height(56.dp)) { vm.sendCommand(ControlAction.MEDIA_NEXT) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            PanelBtn("Play / Pause", Modifier.weight(1f).height(56.dp)) { vm.sendCommand(ControlAction.MEDIA_PLAY_PAUSE) }
-            PanelBtn("Back", Modifier.weight(1f).height(56.dp)) { vm.sendCommand(ControlAction.GLOBAL_BACK) }
-        }
+        PanelBtn("Play / Pause", Modifier.fillMaxWidth().height(56.dp)) { vm.sendCommand(ControlAction.MEDIA_PLAY_PAUSE) }
+        PanelBtn("Back", Modifier.fillMaxWidth().height(56.dp)) { vm.sendCommand(ControlAction.GLOBAL_BACK) }
         PanelBtn("Home", Modifier.fillMaxWidth().height(56.dp)) { vm.sendCommand(ControlAction.GLOBAL_HOME) }
-        PanelBtn("Lock screen", Modifier.fillMaxWidth().height(56.dp)) { vm.sendCommand(ControlAction.LOCK_SCREEN) }
     }
 }
 
 @Composable
-private fun AppsPanel(vm: MainViewModel, telemetry: com.dexdeck.app.protocol.TelemetryPayload, conn: ConnectionState) {
+private fun AppsPanel(
+    vm: MainViewModel,
+    telemetry: TelemetryPayload,
+    favorites: Set<String>,
+    conn: ConnectionState
+) {
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        SectionLabel(text = "Quick Apps")
-        Spacer(Modifier.height(10.dp))
+        val favApps = telemetry.installedApps.filter { it.packageName in favorites }
+        if (favApps.isNotEmpty()) {
+            SectionLabel(text = "Favorites")
+            Spacer(Modifier.height(8.dp))
+            favApps.chunked(2).forEach { row ->
+                AppRow(row, favorites, vm)
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+        SectionLabel(text = "All apps")
+        Spacer(Modifier.height(8.dp))
         if (telemetry.installedApps.isEmpty()) {
             Text(
                 if (conn == ConnectionState.CONNECTED) "No apps received yet" else "Connect to load apps",
@@ -369,26 +565,53 @@ private fun AppsPanel(vm: MainViewModel, telemetry: com.dexdeck.app.protocol.Tel
             )
         } else {
             telemetry.installedApps.chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                    row.forEach { app ->
-                        Surface(
-                            onClick = { vm.sendCommand(ControlAction.LAUNCH_APP, stringValue = app.packageName) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = CardBg,
-                            border = BorderStroke(1.dp, Border),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Apps, null, tint = Accent, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(app.label, color = TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+                AppRow(row, favorites, vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppRow(
+    row: List<com.dexdeck.app.protocol.AppEntry>,
+    favorites: Set<String>,
+    vm: MainViewModel
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        row.forEach { app ->
+            val isFav = app.packageName in favorites
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = CardBg,
+                border = BorderStroke(1.dp, Border),
+                modifier = Modifier.weight(1f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { vm.sendCommand(ControlAction.LAUNCH_APP, stringValue = app.packageName) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Apps, null, tint = Accent, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(app.label, color = TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { vm.toggleFavorite(app.packageName) }) {
+                        Icon(
+                            if (isFav) Icons.Default.Star else Icons.Default.StarBorder,
+                            null,
+                            tint = if (isFav) Warning else TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
+        if (row.size == 1) Spacer(Modifier.weight(1f))
     }
 }
 
@@ -414,10 +637,21 @@ private fun PanelBtn(label: String, modifier: Modifier = Modifier, onClick: () -
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, Border),
         modifier = modifier.height(48.dp)
-    ) {
-        Text(label)
-    }
+    ) { Text(label) }
 }
+
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = Accent,
+    unfocusedBorderColor = Border,
+    focusedTextColor = TextPrimary,
+    unfocusedTextColor = TextPrimary,
+    focusedLabelColor = Accent,
+    unfocusedLabelColor = TextSecondary,
+    cursorColor = Accent,
+    focusedContainerColor = CardBg,
+    unfocusedContainerColor = CardBg
+)
 
 @Composable
 fun ConnectionScreen(
@@ -432,18 +666,28 @@ fun ConnectionScreen(
     var ip by remember { mutableStateOf(initialIp) }
     var port by remember { mutableStateOf(initialPort.ifBlank { "8765" }) }
     var pin by remember { mutableStateOf(initialPin) }
+    var pairLink by remember { mutableStateOf("") }
+    val context = LocalContext.current
 
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = Accent,
-        unfocusedBorderColor = Border,
-        focusedTextColor = TextPrimary,
-        unfocusedTextColor = TextPrimary,
-        focusedLabelColor = Accent,
-        unfocusedLabelColor = TextSecondary,
-        cursorColor = Accent,
-        focusedContainerColor = CardBg,
-        unfocusedContainerColor = CardBg
-    )
+    val pickQr = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            val bmp = if (Build.VERSION.SDK_INT >= 28) {
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri))
+            } else {
+                @Suppress("DEPRECATION")
+                MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
+            }
+            val text = QrUtil.decode(bmp) ?: return@rememberLauncherForActivityResult
+            AppPreferences.parsePairingUri(text)?.let { (i, p, n) ->
+                ip = i
+                port = p.toString()
+                pin = n
+                pairLink = text
+            } ?: run { pairLink = text }
+        } catch (_: Exception) {
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -452,26 +696,50 @@ fun ConnectionScreen(
             .padding(horizontal = 24.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(Modifier.height(12.dp))
         Text("Connect to Host", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        Text("Full IP required, e.g. 192.168.1.10", color = TextSecondary, fontSize = 14.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(20.dp))
+        Text("Full IP, QR photo, or pairing link", color = TextSecondary, fontSize = 14.sp, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(16.dp))
 
-        Column(modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(16.dp)) {
+        Column(modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { pickQr.launch("image/*") },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Icon(Icons.Default.QrCodeScanner, null, tint = Accent)
+                Spacer(Modifier.width(8.dp))
+                Text("Scan QR from gallery")
+            }
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = pairLink,
+                onValueChange = {
+                    pairLink = it
+                    AppPreferences.parsePairingUri(it)?.let { (i, p, n) ->
+                        ip = i
+                        port = p.toString()
+                        pin = n
+                    }
+                },
+                label = { Text("Or paste dexdeck:// link") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                colors = fieldColors()
+            )
+            Spacer(Modifier.height(14.dp))
             OutlinedTextField(
                 value = ip,
                 onValueChange = { raw ->
-                    // Only digits, dots, optional single colon for ip:port paste
                     ip = raw.filter { it.isDigit() || it == '.' || it == ':' }.take(21)
                 },
                 label = { Text("Host IP") },
                 placeholder = { Text("192.168.1.10") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                colors = fieldColors
+                colors = fieldColors()
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(modifier.height(12.dp))
             OutlinedTextField(
                 value = port,
                 onValueChange = { port = it.filter { c -> c.isDigit() }.take(5) },
@@ -479,7 +747,7 @@ fun ConnectionScreen(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
-                colors = fieldColors
+                colors = fieldColors()
             )
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
@@ -489,7 +757,7 @@ fun ConnectionScreen(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 modifier = Modifier.fillMaxWidth(),
-                colors = fieldColors
+                colors = fieldColors()
             )
 
             if (!error.isNullOrBlank()) {
@@ -498,7 +766,6 @@ fun ConnectionScreen(
             }
 
             Spacer(Modifier.height(18.dp))
-
             val ipOk = Regex("^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$").matches(ip.substringBefore(":"))
             Button(
                 onClick = {
@@ -512,20 +779,16 @@ fun ConnectionScreen(
             ) {
                 Text(if (connecting) "Connecting…" else "Connect", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }
-
             if (!ipOk && ip.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
-                Text("Enter all 4 parts of the IP (example: 192.168.1.10)", color = Warning, fontSize = 12.sp)
+                Text("Enter all 4 parts of the IP (e.g. 192.168.1.10)", color = Warning, fontSize = 12.sp)
             }
-
             Spacer(Modifier.height(10.dp))
             OutlinedButton(
                 onClick = onOpenSettings,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().height(48.dp)
-            ) {
-                Text("Settings / Switch mode")
-            }
+            ) { Text("Settings / Switch mode") }
         }
     }
 }
