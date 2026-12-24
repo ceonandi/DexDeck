@@ -19,7 +19,7 @@ class HostWebSocketServer(
     private val expectedToken: String,
     private val onCommand: (ControlCommand) -> Unit,
     private val onClientCountChanged: (Int) -> Unit
-) : WebSocketServer(InetSocketAddress(port)) {
+) : WebSocketServer(InetSocketAddress("0.0.0.0", port)) {
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -59,7 +59,7 @@ class HostWebSocketServer(
                 is WsEnvelope.Command -> {
                     val cmd = envelope.payload
                     if (cmd.token != expectedToken) {
-                        sendTo(conn, WsEnvelope.Error("Invalid token"))
+                        sendTo(conn, WsEnvelope.Error("Invalid PIN / token"))
                         return
                     }
                     onCommand(cmd)
@@ -84,7 +84,7 @@ class HostWebSocketServer(
     }
 
     override fun onStart() {
-        Log.i(TAG, "WebSocket server started on port $port")
+        Log.i(TAG, "WebSocket server started on 0.0.0.0:$port")
     }
 
     fun broadcastTelemetry(payload: TelemetryPayload) {
