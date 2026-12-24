@@ -94,41 +94,58 @@ fun ClientDashboardScreen(vm: MainViewModel) {
     val savedPin by vm.lastPin.collectAsState()
     val error by vm.lastError.collectAsState()
 
-    var showConnect by remember {
-        mutableStateOf(conn == ConnectionState.DISCONNECTED && savedIp.isBlank())
-    }
+    var showConnect by remember { mutableStateOf(true) }
     var showSettings by remember { mutableStateOf(false) }
 
-    LaunchedEffect(savedIp, savedPort, savedPin) {
-        if (savedIp.isNotBlank() && conn == ConnectionState.DISCONNECTED) {
-            vm.connectClient(savedIp, savedPort, savedPin.ifBlank { "0000" })
+    // Auto-hide connect form once linked
+    LaunchedEffect(conn) {
+        if (conn == ConnectionState.CONNECTED) {
             showConnect = false
+        }
+    }
+
+    // Optional auto-reconnect if we already have saved host
+    LaunchedEffect(savedIp) {
+        if (savedIp.isNotBlank() && conn == ConnectionState.DISCONNECTED) {
+            try {
+                vm.connectClient(savedIp, savedPort, savedPin.ifBlank { "0000" })
+            } catch (_: Exception) {
+            }
         }
     }
 
     if (showSettings) {
         SettingsOverlay(
             currentMode = AppMode.CLIENT,
-            onSwitchMode = { vm.setMode(it); showSettings = false },
+            onSwitchMode = {
+                try {
+                    vm.setMode(it)
+                } catch (_: Exception) {
+                }
+                showSettings = false
+            },
             onClose = { showSettings = false }
         )
         return
     }
 
-    if (showConnect || (conn == ConnectionState.DISCONNECTED && savedIp.isBlank())) {
+    if (showConnect || conn != ConnectionState.CONNECTED) {
         ConnectionScreen(
             initialIp = savedIp,
-            initialPort = savedPort.toString(),
+            initialPort = if (savedPort > 0) savedPort.toString() else "8765",
             initialPin = savedPin,
             error = error,
             connecting = conn == ConnectionState.CONNECTING || conn == ConnectionState.RECONNECTING,
             onConnect = { ip, port, pin ->
-                vm.connectClient(ip, port, pin)
-                showConnect = false
+                try {
+                    vm.connectClient(ip, port, pin)
+                } catch (_: Exception) {
+                }
             },
             onOpenSettings = { showSettings = true }
         )
-        return
+        // If connected, user can still leave form next frame via LaunchedEffect
+        if (conn != ConnectionState.CONNECTED) return
     }
 
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -151,7 +168,6 @@ fun ClientDashboardScreen(vm: MainViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        // Status bar
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -195,7 +211,6 @@ fun ClientDashboardScreen(vm: MainViewModel) {
 
         Spacer(Modifier.height(12.dp))
 
-        // Clock + media
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -232,19 +247,33 @@ fun ClientDashboardScreen(vm: MainViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    MediaBtn(Icons.Default.SkipPrevious) { vm.sendCommand(ControlAction.MEDIA_PREV) }
+                    MediaBtn(Icons.Default.SkipPrevious) {
+                        try {
+                            vm.sendCommand(ControlAction.MEDIA_PREV)
+                        } catch (_: Exception) {
+                        }
+                    }
                     MediaBtn(
                         if (telemetry.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         large = true
-                    ) { vm.sendCommand(ControlAction.MEDIA_PLAY_PAUSE) }
-                    MediaBtn(Icons.Default.SkipNext) { vm.sendCommand(ControlAction.MEDIA_NEXT) }
+                    ) {
+                        try {
+                            vm.sendCommand(ControlAction.MEDIA_PLAY_PAUSE)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    MediaBtn(Icons.Default.SkipNext) {
+                        try {
+                            vm.sendCommand(ControlAction.MEDIA_NEXT)
+                        } catch (_: Exception) {
+                        }
+                    }
                 }
             }
         }
 
         Spacer(Modifier.height(12.dp))
 
-        // Volume
         DexCard(modifier = Modifier.fillMaxWidth()) {
             SectionLabel(text = "Volume")
             Spacer(Modifier.height(4.dp))
@@ -252,7 +281,12 @@ fun ClientDashboardScreen(vm: MainViewModel) {
                 mutableFloatStateOf(telemetry.volumePercent.toFloat())
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { vm.sendCommand(ControlAction.VOLUME_MUTE) }) {
+                IconButton(onClick = {
+                    try {
+                        vm.sendCommand(ControlAction.VOLUME_MUTE)
+                    } catch (_: Exception) {
+                    }
+                }) {
                     Icon(
                         if (telemetry.isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
                         contentDescription = "Mute",
@@ -263,7 +297,10 @@ fun ClientDashboardScreen(vm: MainViewModel) {
                     value = sliderVal,
                     onValueChange = { sliderVal = it },
                     onValueChangeFinished = {
-                        vm.sendCommand(ControlAction.SET_VOLUME, intValue = sliderVal.toInt())
+                        try {
+                            vm.sendCommand(ControlAction.SET_VOLUME, intValue = sliderVal.toInt())
+                        } catch (_: Exception) {
+                        }
                     },
                     valueRange = 0f..100f,
                     modifier = Modifier.weight(1f),
@@ -285,7 +322,6 @@ fun ClientDashboardScreen(vm: MainViewModel) {
 
         Spacer(Modifier.height(12.dp))
 
-        // Navigation
         DexCard(modifier = Modifier.fillMaxWidth()) {
             SectionLabel(text = "DeX Navigation")
             Spacer(Modifier.height(10.dp))
@@ -308,7 +344,12 @@ fun ClientDashboardScreen(vm: MainViewModel) {
                                 label = label,
                                 icon = icon,
                                 modifier = Modifier.weight(1f)
-                            ) { vm.sendCommand(action) }
+                            ) {
+                                try {
+                                    vm.sendCommand(action)
+                                } catch (_: Exception) {
+                                }
+                            }
                         }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
@@ -318,7 +359,6 @@ fun ClientDashboardScreen(vm: MainViewModel) {
 
         Spacer(Modifier.height(12.dp))
 
-        // Apps
         DexCard(modifier = Modifier.fillMaxWidth()) {
             SectionLabel(text = "Quick Apps")
             Spacer(Modifier.height(10.dp))
@@ -335,7 +375,10 @@ fun ClientDashboardScreen(vm: MainViewModel) {
                 ) {
                     items(telemetry.installedApps, key = { it.packageName }) { app ->
                         AppChip(label = app.label) {
-                            vm.sendCommand(ControlAction.LAUNCH_APP, stringValue = app.packageName)
+                            try {
+                                vm.sendCommand(ControlAction.LAUNCH_APP, stringValue = app.packageName)
+                            } catch (_: Exception) {
+                            }
                         }
                     }
                 }
@@ -437,7 +480,9 @@ fun ConnectionScreen(
         unfocusedTextColor = TextPrimary,
         focusedLabelColor = Accent,
         unfocusedLabelColor = TextSecondary,
-        cursorColor = Accent
+        cursorColor = Accent,
+        focusedContainerColor = CardBg,
+        unfocusedContainerColor = CardBg
     )
 
     Column(
@@ -463,10 +508,11 @@ fun ConnectionScreen(
         )
         Spacer(Modifier.height(20.dp))
 
-        DexCard(
+        Column(
             modifier = Modifier
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
+                .padding(16.dp)
         ) {
             OutlinedTextField(
                 value = ip,
@@ -508,9 +554,9 @@ fun ConnectionScreen(
             Button(
                 onClick = {
                     val p = port.toIntOrNull() ?: 8765
-                    if (ip.isNotBlank() && pin.length == 4) onConnect(ip, p, pin)
+                    if (ip.isNotBlank()) onConnect(ip, p, pin.ifBlank { "0000" })
                 },
-                enabled = !connecting && ip.isNotBlank() && pin.length == 4,
+                enabled = !connecting && ip.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
