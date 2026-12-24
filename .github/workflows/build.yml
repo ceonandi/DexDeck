@@ -53,18 +53,17 @@ jobs:
           body: |
             ## DeXDeck ${{ github.ref_name }}
 
-            First public build of **DeXDeck** — local PhoneBox-style desk control for Samsung DeX.
+            ### Changes
+            - Fix Start Server crash (no main-thread blocking)
+            - Fix CLIENT mode selection crash
+            - Cleartext WebSocket allowed for LAN
+            - Better IP list on Host
+            - Clearer connect errors on Client
 
             ### Install
-            1. Download `app-debug.apk` from the assets below
-            2. Install on the **DeX tablet** (HOST mode) and **controller phone** (CLIENT mode)
-            3. Same Wi‑Fi required
-
-            ### Modes
-            - **HOST** — tablet: WebSocket server on port 8765, telemetry, Accessibility / media control
-            - **CLIENT** — phone: landscape dashboard, remote controls
-
-            See README for pairing steps (PIN + local IP).
+            1. Download `app-debug.apk` from Assets
+            2. Install on tablet (HOST) and phone (CLIENT)
+            3. Same Wi‑Fi, Start Server on tablet, enter IP + PIN on phone
           files: app/build/outputs/apk/debug/*.apk
           draft: false
           prerelease: false
