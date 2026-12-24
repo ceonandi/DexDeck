@@ -15,6 +15,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -67,23 +68,58 @@ class ClientWebSocket(
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
     fun connect(ip: String, port: Int, pin: String) {
-        hostIp = ip.trim().removePrefix("ws://").removePrefix("http://").substringBefore("/")
-        if (hostIp.contains(":") && !hostIp.contains(".")) {
-            // unlikely IPv6 path; keep as-is
-        } else if (hostIp.contains(":")) {
-            // user may have typed ip:port
-            val parts = hostIp.split(":")
-            if (parts.size == 2 && parts[1].toIntOrNull() != null) {
-                hostIp = parts[0]
-                hostPort = parts[1].toInt()
-            }
-        } else {
-            hostPort = port
+        val parsed = parseHostAndPort(ip, port)
+        if (parsed == null) {
+            _lastError.value =
+                "Invalid IP. Use full address like 192.168.1.10 (not just 192.)"
+            _state.value = ConnectionState.DISCONNECTED
+            return
         }
+        hostIp = parsed.first
+        hostPort = parsed.second
         token = pin.trim()
         intentionalClose.set(false)
         reconnectJob?.cancel()
         doConnect()
+    }
+
+    /**
+     * Accepts:
+     * - 192.168.1.10
+     * - 192.168.1.10:8765
+     * - ws://192.168.1.10:8765
+     * Rejects incomplete values like "192." or "192.168".
+     */
+    private fun parseHostAndPort(raw: String, defaultPort: Int): Pair<String, Int>? {
+        var s = raw.trim()
+            .replace('\u3002', '.')
+            .replace('\uFF0E', '.')
+            .replace(',', '.')
+            .removePrefix("ws://")
+            .removePrefix("wss://")
+            .removePrefix("http://")
+            .removePrefix("https://")
+        s = s.substringBefore("/")
+        s = s.trim()
+
+        var port = defaultPort.coerceIn(1, 65535)
+        val withPort = Regex("""^(\\d{1,3}(?:\\.\\d{1,3}){3}):(\\d{1,5})$""").matchEntire(s)
+        if (withPort != null) {
+            s = withPort.groupValues[1]
+            port = withPort.groupValues[2].toIntOrNull()?.coerceIn(1, 65535) ?: defaultPort
+        }
+
+        // Keep only digits and dots for IPv4 host
+        s = s.filter { it.isDigit() || it == '.' }
+
+        val ipv4 = Regex("""^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$""").matchEntire(s)
+            ?: return null
+        val octets = ipv4.groupValues.drop(1).map { it.toIntOrNull() ?: return null }
+        if (octets.any { it !in 0..255 }) return null
+        // Reject obviously incomplete / nonsense
+        if (octets == listOf(0, 0, 0, 0)) return null
+
+        return s to port
     }
 
     fun disconnect() {
@@ -119,6 +155,14 @@ class ClientWebSocket(
             _state.value = ConnectionState.DISCONNECTED
             return
         }
+        // Build URL safely — never pass a partial host to OkHttp
+        val httpCheck = "http://$hostIp:$hostPort/".toHttpUrlOrNull()
+        if (httpCheck == null || httpCheck.host != hostIp) {
+            _lastError.value = "Invalid host: $hostIp"
+            _state.value = ConnectionState.DISCONNECTED
+            return
+        }
+
         _state.value = if (_state.value == ConnectionState.DISCONNECTED) {
             ConnectionState.CONNECTING
         } else {
@@ -130,9 +174,15 @@ class ClientWebSocket(
 
         val url = "ws://$hostIp:$hostPort"
         Log.i(TAG, "Connecting to $url")
-        val request = Request.Builder().url(url).build()
-        val ws = client.newWebSocket(request, listener)
-        webSocketRef.set(ws)
+        try {
+            val request = Request.Builder().url(url).build()
+            val ws = client.newWebSocket(request, listener)
+            webSocketRef.set(ws)
+        } catch (e: Exception) {
+            Log.e(TAG, "newWebSocket failed", e)
+            _lastError.value = e.message ?: "Connect failed"
+            _state.value = ConnectionState.DISCONNECTED
+        }
     }
 
     private fun scheduleReconnect() {
@@ -161,7 +211,7 @@ class ClientWebSocket(
             is SocketTimeoutException ->
                 "Timeout to $hostIp:$hostPort — check IP / AP isolation"
             is UnknownHostException ->
-                "Unknown host: $hostIp"
+                "Unknown host: $hostIp — enter full IP (e.g. 192.168.1.10)"
             else -> t.message ?: t.javaClass.simpleName
         }
     }
