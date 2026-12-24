@@ -10,6 +10,7 @@ import android.view.KeyEvent
 import com.dexdeck.app.protocol.ControlAction
 import com.dexdeck.app.protocol.ControlCommand
 import com.dexdeck.app.service.DexDeckAccessibilityService
+import com.dexdeck.app.service.DexDeckNotificationListener
 
 class CommandExecutor(private val context: Context) {
 
@@ -68,9 +69,7 @@ class CommandExecutor(private val context: Context) {
                 ControlAction.LOCK_SCREEN -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         performGlobal(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
-                    } else {
-                        false
-                    }
+                    } else false
                 }
                 ControlAction.LAUNCH_APP -> {
                     val pkg = cmd.stringValue ?: return false
@@ -80,10 +79,43 @@ class CommandExecutor(private val context: Context) {
                     true
                 }
                 ControlAction.REFRESH_STATE -> true
+                ControlAction.TYPE_TEXT -> {
+                    val text = cmd.stringValue ?: return false
+                    DexDeckAccessibilityService.instance?.typeText(text) ?: false
+                }
+                ControlAction.GESTURE_TAP -> {
+                    val parts = parseNorms(cmd.stringValue, 2) ?: return false
+                    DexDeckAccessibilityService.instance?.gestureTap(parts[0], parts[1]) ?: false
+                }
+                ControlAction.GESTURE_LONG_PRESS -> {
+                    val parts = parseNorms(cmd.stringValue, 2) ?: return false
+                    DexDeckAccessibilityService.instance?.gestureLongPress(parts[0], parts[1]) ?: false
+                }
+                ControlAction.GESTURE_SWIPE -> {
+                    val parts = parseNorms(cmd.stringValue, 4) ?: return false
+                    val duration = cmd.intValue ?: 280
+                    DexDeckAccessibilityService.instance?.gestureSwipe(
+                        parts[0], parts[1], parts[2], parts[3], duration
+                    ) ?: false
+                }
+                ControlAction.DISMISS_NOTIFICATION -> {
+                    val key = cmd.stringValue ?: return false
+                    DexDeckNotificationListener.instance?.dismissByKey(key) ?: false
+                }
+                ControlAction.CLEAR_NOTIFICATIONS -> {
+                    DexDeckNotificationListener.instance?.dismissAll() ?: false
+                }
             }
         } catch (_: Exception) {
             false
         }
+    }
+
+    private fun parseNorms(raw: String?, count: Int): List<Float>? {
+        if (raw.isNullOrBlank()) return null
+        val parts = raw.split(',').mapNotNull { it.trim().toFloatOrNull() }
+        if (parts.size < count) return null
+        return parts.take(count)
     }
 
     private fun dispatchMediaKey(keyCode: Int): Boolean {
