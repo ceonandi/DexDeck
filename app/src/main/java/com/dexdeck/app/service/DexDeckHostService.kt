@@ -57,8 +57,19 @@ class DexDeckHostService : Service() {
                 return START_NOT_STICKY
             }
             else -> {
-                startForegroundWithNotification()
-                startServer()
+                try {
+                    startForegroundWithNotification()
+                } catch (e: Exception) {
+                    Log.e(TAG, "startForeground failed", e)
+                    // Still try to run the server without staying as FGS if system blocks it
+                }
+                try {
+                    startServer()
+                } catch (e: Exception) {
+                    Log.e(TAG, "startServer failed", e)
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
             }
         }
         return START_STICKY
@@ -71,20 +82,45 @@ class DexDeckHostService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(getString(R.string.host_notification_title))
-            .setContentText(getString(R.string.host_notification_text))
-            .setSmallIcon(R.drawable.ic_launcher)
-            .setContentIntent(pending)
-            .setOngoing(true)
-            .setCategory(Notification.CATEGORY_SERVICE)
-            .build()
+        val notification = buildNotification(
+            getString(R.string.host_notification_text),
+            pending
+        )
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
-        } else {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Typed startForeground failed, falling back", e)
             startForeground(NOTIFICATION_ID, notification)
         }
+    }
+
+    private fun buildNotification(text: String, pending: PendingIntent? = null): Notification {
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(getString(R.string.host_notification_title))
+            .setContentText(text)
+            .setSmallIcon(R.drawable.ic_stat_host)
+            .setOngoing(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+        if (pending != null) {
+            builder.setContentIntent(pending)
+        }
+        return builder.build()
     }
 
     private fun createChannel() {
@@ -95,6 +131,7 @@ class DexDeckHostService : Service() {
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "DeXDeck Host WebSocket server"
+                setShowBadge(false)
             }
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(channel)
@@ -103,39 +140,74 @@ class DexDeckHostService : Service() {
 
     private fun startServer() {
         if (server != null) return
-        val pin = runBlocking { prefs.pinFlow.first() }
-        collector.start()
+        val pin = try {
+            runBlocking { prefs.pinFlow.first() }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read PIN", e)
+            "0000"
+        }
+        try {
+            collector.start()
+        } catch (e: Exception) {
+            Log.e(TAG, "TelemetryCollector.start failed", e)
+        }
 
         val ws = HostWebSocketServer(
             port = PORT,
             expectedToken = pin,
             onCommand = { cmd ->
-                val ok = executor.execute(cmd)
-                Log.i(TAG, "Command ${cmd.action} executed=$ok")
-                collector.refresh(includeApps = cmd.action == ControlAction.REFRESH_STATE || cmd.action == ControlAction.LAUNCH_APP)
-                server?.broadcastTelemetry(collector.telemetry.value)
+                try {
+                    val ok = executor.execute(cmd)
+                    Log.i(TAG, "Command ${cmd.action} executed=$ok")
+                    collector.refresh(
+                        includeApps = cmd.action == ControlAction.REFRESH_STATE ||
+                            cmd.action == ControlAction.LAUNCH_APP
+                    )
+                    server?.broadcastTelemetry(collector.telemetry.value)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Command handling failed", e)
+                }
             },
             onClientCountChanged = { count ->
                 connectedClients = count
-                updateNotification(count)
+                try {
+                    updateNotification(count)
+                } catch (_: Exception) {
+                }
             }
         )
         try {
             ws.start()
             server = ws
-            scope.launch { prefs.setServerRunning(true) }
+            scope.launch {
+                try {
+                    prefs.setServerRunning(true)
+                } catch (_: Exception) {
+                }
+            }
             telemetryJob = scope.launch {
                 while (isActive) {
-                    collector.refresh(includeApps = false)
-                    server?.broadcastTelemetry(collector.telemetry.value)
+                    try {
+                        collector.refresh(includeApps = false)
+                        server?.broadcastTelemetry(collector.telemetry.value)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Telemetry tick failed", e)
+                    }
                     delay(2000L)
                 }
             }
-            collector.refresh(includeApps = true)
-            ws.broadcastTelemetry(collector.telemetry.value)
+            try {
+                collector.refresh(includeApps = true)
+                ws.broadcastTelemetry(collector.telemetry.value)
+            } catch (_: Exception) {
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start WS server", e)
-            stopSelf()
+            try {
+                collector.stop()
+            } catch (_: Exception) {
+            }
+            throw e
         }
     }
 
@@ -147,8 +219,16 @@ class DexDeckHostService : Service() {
         } catch (_: Exception) {
         }
         server = null
-        collector.stop()
-        scope.launch { prefs.setServerRunning(false) }
+        try {
+            collector.stop()
+        } catch (_: Exception) {
+        }
+        scope.launch {
+            try {
+                prefs.setServerRunning(false)
+            } catch (_: Exception) {
+            }
+        }
         connectedClients = 0
     }
 
@@ -158,12 +238,7 @@ class DexDeckHostService : Service() {
         } else {
             getString(R.string.host_notification_text)
         }
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(getString(R.string.host_notification_title))
-            .setContentText(text)
-            .setSmallIcon(R.drawable.ic_launcher)
-            .setOngoing(true)
-            .build()
+        val notification = buildNotification(text)
         val nm = getSystemService(NotificationManager::class.java)
         nm.notify(NOTIFICATION_ID, notification)
     }
