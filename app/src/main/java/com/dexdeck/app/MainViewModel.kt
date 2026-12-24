@@ -41,6 +41,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val hostPort = prefs.hostPortFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 8765)
     val lastPin = prefs.lastPinFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
     val serverRunning = prefs.serverRunningFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val favoriteApps = prefs.favoriteAppsFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     private val clientWs = ClientWebSocket(viewModelScope)
     val connectionState: StateFlow<ConnectionState> = clientWs.state
@@ -66,17 +67,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         refreshPermissions()
         refreshLocalIp()
-
-        viewModelScope.launch {
-            // Ensure a PIN exists once (avoid regenerating every read)
-            try {
-                val current = pin.value
-                if (current.isBlank() || current == "0000") {
-                    // leave default; setPin only if empty in store on first host start
-                }
-            } catch (_: Exception) {
-            }
-        }
 
         viewModelScope.launch {
             mode.collectLatest { current ->
@@ -126,6 +116,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun regeneratePin() {
         setPin(AppPreferences.generateDefaultPin())
+    }
+
+    fun toggleFavorite(packageName: String) {
+        viewModelScope.launch {
+            try {
+                prefs.toggleFavoriteApp(packageName)
+            } catch (e: Exception) {
+                Log.e(TAG, "toggleFavorite failed", e)
+            }
+        }
     }
 
     fun refreshLocalIp() {
