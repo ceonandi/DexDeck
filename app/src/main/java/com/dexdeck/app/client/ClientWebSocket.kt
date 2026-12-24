@@ -21,8 +21,12 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 enum class ConnectionState {
     DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING
@@ -38,12 +42,14 @@ class ClientWebSocket(
     }
 
     private val client = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS)
+        .writeTimeout(10, TimeUnit.SECONDS)
         .pingInterval(20, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
 
-    private var webSocket: WebSocket? = null
+    private val webSocketRef = AtomicReference<WebSocket?>(null)
     private var reconnectJob: Job? = null
     private val intentionalClose = AtomicBoolean(false)
 
@@ -61,9 +67,20 @@ class ClientWebSocket(
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
     fun connect(ip: String, port: Int, pin: String) {
-        hostIp = ip.trim()
-        hostPort = port
-        token = pin
+        hostIp = ip.trim().removePrefix("ws://").removePrefix("http://").substringBefore("/")
+        if (hostIp.contains(":") && !hostIp.contains(".")) {
+            // unlikely IPv6 path; keep as-is
+        } else if (hostIp.contains(":")) {
+            // user may have typed ip:port
+            val parts = hostIp.split(":")
+            if (parts.size == 2 && parts[1].toIntOrNull() != null) {
+                hostIp = parts[0]
+                hostPort = parts[1].toInt()
+            }
+        } else {
+            hostPort = port
+        }
+        token = pin.trim()
         intentionalClose.set(false)
         reconnectJob?.cancel()
         doConnect()
@@ -73,12 +90,15 @@ class ClientWebSocket(
         intentionalClose.set(true)
         reconnectJob?.cancel()
         reconnectJob = null
-        webSocket?.close(1000, "Client disconnect")
-        webSocket = null
+        webSocketRef.getAndSet(null)?.close(1000, "Client disconnect")
         _state.value = ConnectionState.DISCONNECTED
     }
 
-    fun sendCommand(action: com.dexdeck.app.protocol.ControlAction, intValue: Int? = null, stringValue: String? = null) {
+    fun sendCommand(
+        action: com.dexdeck.app.protocol.ControlAction,
+        intValue: Int? = null,
+        stringValue: String? = null
+    ) {
         val cmd = ControlCommand(
             action = action,
             intValue = intValue,
@@ -87,7 +107,7 @@ class ClientWebSocket(
         )
         val envelope = WsEnvelope.Command(cmd)
         val text = json.encodeToString(envelope)
-        val ws = webSocket
+        val ws = webSocketRef.get()
         if (ws != null && _state.value == ConnectionState.CONNECTED) {
             ws.send(text)
         }
@@ -104,10 +124,15 @@ class ClientWebSocket(
         } else {
             ConnectionState.RECONNECTING
         }
-        webSocket?.cancel()
+        _lastError.value = null
+
+        webSocketRef.getAndSet(null)?.cancel()
+
         val url = "ws://$hostIp:$hostPort"
+        Log.i(TAG, "Connecting to $url")
         val request = Request.Builder().url(url).build()
-        webSocket = client.newWebSocket(request, listener)
+        val ws = client.newWebSocket(request, listener)
+        webSocketRef.set(ws)
     }
 
     private fun scheduleReconnect() {
@@ -117,15 +142,27 @@ class ClientWebSocket(
             var attempt = 0
             while (isActive && !intentionalClose.get()) {
                 attempt++
-                val delayMs = (1000L * (1 shl (attempt - 1).coerceAtMost(5))).coerceAtMost(30_000L)
+                val delayMs = (1500L * (1 shl (attempt - 1).coerceAtMost(4))).coerceAtMost(20_000L)
                 _state.value = ConnectionState.RECONNECTING
                 delay(delayMs)
                 if (intentionalClose.get()) break
-                Log.i(TAG, "Reconnect attempt $attempt")
+                Log.i(TAG, "Reconnect attempt $attempt → $hostIp:$hostPort")
                 doConnect()
-                delay(3000L)
+                delay(4000L)
                 if (_state.value == ConnectionState.CONNECTED) break
             }
+        }
+    }
+
+    private fun humanError(t: Throwable): String {
+        return when (t) {
+            is ConnectException ->
+                "Cannot reach $hostIp:$hostPort — is Host server ON and same Wi‑Fi?"
+            is SocketTimeoutException ->
+                "Timeout to $hostIp:$hostPort — check IP / AP isolation"
+            is UnknownHostException ->
+                "Unknown host: $hostIp"
+            else -> t.message ?: t.javaClass.simpleName
         }
     }
 
@@ -159,15 +196,20 @@ class ClientWebSocket(
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
             Log.i(TAG, "Closed: $code $reason")
-            _state.value = ConnectionState.DISCONNECTED
-            if (!intentionalClose.get()) scheduleReconnect()
+            if (webSocketRef.compareAndSet(webSocket, null)) {
+                _state.value = ConnectionState.DISCONNECTED
+                if (!intentionalClose.get()) scheduleReconnect()
+            }
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            Log.w(TAG, "Failure: ${t.message}")
-            _lastError.value = t.message
-            _state.value = ConnectionState.DISCONNECTED
-            if (!intentionalClose.get()) scheduleReconnect()
+            Log.w(TAG, "Failure: ${t.message}", t)
+            _lastError.value = humanError(t)
+            if (webSocketRef.compareAndSet(webSocket, null) || webSocketRef.get() == webSocket) {
+                webSocketRef.set(null)
+                _state.value = ConnectionState.DISCONNECTED
+                if (!intentionalClose.get()) scheduleReconnect()
+            }
         }
     }
 
