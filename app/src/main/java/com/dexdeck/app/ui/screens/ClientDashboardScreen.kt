@@ -1,22 +1,25 @@
 package com.dexdeck.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Apps
@@ -38,6 +41,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -57,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -116,11 +121,12 @@ fun ClientDashboardScreen(vm: MainViewModel) {
             initialPort = savedPort.toString(),
             initialPin = savedPin,
             error = error,
+            connecting = conn == ConnectionState.CONNECTING || conn == ConnectionState.RECONNECTING,
             onConnect = { ip, port, pin ->
                 vm.connectClient(ip, port, pin)
                 showConnect = false
             },
-            onBack = { showSettings = true }
+            onOpenSettings = { showSettings = true }
         )
         return
     }
@@ -129,21 +135,23 @@ fun ClientDashboardScreen(vm: MainViewModel) {
     LaunchedEffect(Unit) {
         while (true) {
             now = System.currentTimeMillis()
-            delay(1000)
+            delay(30_000)
         }
     }
     val timeStr = remember(now) {
         SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now))
     }
     val dateStr = remember(now) {
-        SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date(now))
+        SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date(now))
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        // Status bar
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -159,9 +167,11 @@ fun ClientDashboardScreen(vm: MainViewModel) {
             Text(
                 text = if (savedIp.isNotBlank()) "$savedIp:$savedPort" else "",
                 color = TextSecondary,
-                fontSize = 12.sp
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
-            Spacer(Modifier.weight(1f))
             Icon(
                 imageVector = if (telemetry.isCharging) Icons.Default.BatteryChargingFull else Icons.Default.BatteryFull,
                 contentDescription = null,
@@ -175,179 +185,164 @@ fun ClientDashboardScreen(vm: MainViewModel) {
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium
             )
-            Spacer(Modifier.width(12.dp))
-            Text(timeStr, color = TextSecondary, fontSize = 13.sp)
-            IconButton(onClick = { showSettings = true }) {
-                Icon(Icons.Default.Settings, null, tint = TextSecondary)
-            }
             IconButton(onClick = { showConnect = true }) {
-                Icon(Icons.Default.SettingsSuggest, null, tint = TextSecondary)
+                Icon(Icons.Default.SettingsSuggest, contentDescription = "Reconnect", tint = TextSecondary)
+            }
+            IconButton(onClick = { showSettings = true }) {
+                Icon(Icons.Default.Settings, contentDescription = "Settings", tint = TextSecondary)
             }
         }
 
         Spacer(Modifier.height(12.dp))
 
+        // Clock + media
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .weight(1.1f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                DexCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = timeStr,
-                        color = TextPrimary,
-                        fontSize = 56.sp,
-                        fontWeight = FontWeight.Light,
-                        letterSpacing = (-1).sp
-                    )
-                    Text(dateStr, color = TextSecondary, fontSize = 15.sp)
+            DexCard(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = timeStr,
+                    color = TextPrimary,
+                    fontSize = 48.sp,
+                    fontWeight = FontWeight.Light
+                )
+                Text(dateStr, color = TextSecondary, fontSize = 14.sp)
+            }
+            DexCard(modifier = Modifier.weight(1.2f)) {
+                SectionLabel(text = "Now Playing")
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = telemetry.mediaTitle ?: "Nothing playing",
+                    color = TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = telemetry.mediaArtist ?: "—",
+                    color = TextSecondary,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MediaBtn(Icons.Default.SkipPrevious) { vm.sendCommand(ControlAction.MEDIA_PREV) }
+                    MediaBtn(
+                        if (telemetry.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        large = true
+                    ) { vm.sendCommand(ControlAction.MEDIA_PLAY_PAUSE) }
+                    MediaBtn(Icons.Default.SkipNext) { vm.sendCommand(ControlAction.MEDIA_NEXT) }
                 }
+            }
+        }
 
-                DexCard(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                    SectionLabel("Now Playing")
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = telemetry.mediaTitle ?: "Nothing playing",
-                        color = TextPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+        Spacer(Modifier.height(12.dp))
+
+        // Volume
+        DexCard(modifier = Modifier.fillMaxWidth()) {
+            SectionLabel(text = "Volume")
+            Spacer(Modifier.height(4.dp))
+            var sliderVal by remember(telemetry.volumePercent) {
+                mutableFloatStateOf(telemetry.volumePercent.toFloat())
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { vm.sendCommand(ControlAction.VOLUME_MUTE) }) {
+                    Icon(
+                        if (telemetry.isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                        contentDescription = "Mute",
+                        tint = if (telemetry.isMuted) Danger else Accent
                     )
-                    Text(
-                        text = telemetry.mediaArtist ?: "—",
-                        color = TextSecondary,
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                }
+                Slider(
+                    value = sliderVal,
+                    onValueChange = { sliderVal = it },
+                    onValueChangeFinished = {
+                        vm.sendCommand(ControlAction.SET_VOLUME, intValue = sliderVal.toInt())
+                    },
+                    valueRange = 0f..100f,
+                    modifier = Modifier.weight(1f),
+                    colors = SliderDefaults.colors(
+                        thumbColor = Accent,
+                        activeTrackColor = Accent,
+                        inactiveTrackColor = Border
                     )
-                    Spacer(Modifier.height(12.dp))
+                )
+                Text(
+                    text = "${sliderVal.toInt()}%",
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.width(40.dp),
+                    textAlign = TextAlign.End
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // Navigation
+        DexCard(modifier = Modifier.fillMaxWidth()) {
+            SectionLabel(text = "DeX Navigation")
+            Spacer(Modifier.height(10.dp))
+            val navItems = listOf(
+                Triple("Home", Icons.Default.Home, ControlAction.GLOBAL_HOME),
+                Triple("Back", Icons.AutoMirrored.Filled.ArrowBack, ControlAction.GLOBAL_BACK),
+                Triple("Recents", Icons.Default.ViewCarousel, ControlAction.GLOBAL_RECENTS),
+                Triple("Notifs", Icons.Default.Notifications, ControlAction.GLOBAL_NOTIFICATIONS),
+                Triple("QS", Icons.Default.SettingsSuggest, ControlAction.GLOBAL_QUICK_SETTINGS),
+                Triple("Lock", Icons.Default.Lock, ControlAction.LOCK_SCREEN)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                navItems.chunked(3).forEach { row ->
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        MediaBtn(Icons.Default.SkipPrevious) {
-                            vm.sendCommand(ControlAction.MEDIA_PREV)
+                        row.forEach { (label, icon, action) ->
+                            NavButton(
+                                label = label,
+                                icon = icon,
+                                modifier = Modifier.weight(1f)
+                            ) { vm.sendCommand(action) }
                         }
-                        MediaBtn(
-                            if (telemetry.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            large = true
-                        ) {
-                            vm.sendCommand(ControlAction.MEDIA_PLAY_PAUSE)
-                        }
-                        MediaBtn(Icons.Default.SkipNext) {
-                            vm.sendCommand(ControlAction.MEDIA_NEXT)
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    SectionLabel("Volume")
-                    Spacer(Modifier.height(4.dp))
-                    var sliderVal by remember(telemetry.volumePercent) {
-                        mutableFloatStateOf(telemetry.volumePercent.toFloat())
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { vm.sendCommand(ControlAction.VOLUME_MUTE) }) {
-                            Icon(
-                                if (telemetry.isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                                null,
-                                tint = if (telemetry.isMuted) Danger else Accent
-                            )
-                        }
-                        Slider(
-                            value = sliderVal,
-                            onValueChange = { sliderVal = it },
-                            onValueChangeFinished = {
-                                vm.sendCommand(ControlAction.SET_VOLUME, intValue = sliderVal.toInt())
-                            },
-                            valueRange = 0f..100f,
-                            modifier = Modifier.weight(1f),
-                            colors = SliderDefaults.colors(
-                                thumbColor = Accent,
-                                activeTrackColor = Accent,
-                                inactiveTrackColor = Border
-                            )
-                        )
-                        Text(
-                            text = "${sliderVal.toInt()}%",
-                            color = TextSecondary,
-                            fontSize = 12.sp,
-                            modifier = Modifier.width(36.dp)
-                        )
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
+        }
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                DexCard(modifier = Modifier.fillMaxWidth()) {
-                    SectionLabel("DeX Navigation")
-                    Spacer(Modifier.height(12.dp))
-                    val navItems = listOf(
-                        Triple("Home", Icons.Default.Home, ControlAction.GLOBAL_HOME),
-                        Triple("Back", Icons.AutoMirrored.Filled.ArrowBack, ControlAction.GLOBAL_BACK),
-                        Triple("Recents", Icons.Default.ViewCarousel, ControlAction.GLOBAL_RECENTS),
-                        Triple("Notifs", Icons.Default.Notifications, ControlAction.GLOBAL_NOTIFICATIONS),
-                        Triple("QS", Icons.Default.SettingsSuggest, ControlAction.GLOBAL_QUICK_SETTINGS),
-                        Triple("Lock", Icons.Default.Lock, ControlAction.LOCK_SCREEN)
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        navItems.chunked(3).forEach { row ->
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                row.forEach { (label, icon, action) ->
-                                    NavButton(
-                                        label = label,
-                                        icon = icon,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        vm.sendCommand(action)
-                                    }
-                                }
-                                repeat(3 - row.size) {
-                                    Spacer(Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-                }
+        Spacer(Modifier.height(12.dp))
 
-                DexCard(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                    SectionLabel("Quick Apps")
-                    Spacer(Modifier.height(10.dp))
-                    if (telemetry.installedApps.isEmpty()) {
-                        Text(
-                            text = if (conn == ConnectionState.CONNECTED) "No apps received yet" else "Connect to load apps",
-                            color = TextSecondary,
-                            fontSize = 13.sp
-                        )
-                    } else {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(end = 8.dp)
-                        ) {
-                            items(telemetry.installedApps, key = { it.packageName }) { app ->
-                                AppChip(label = app.label) {
-                                    vm.sendCommand(ControlAction.LAUNCH_APP, stringValue = app.packageName)
-                                }
-                            }
+        // Apps
+        DexCard(modifier = Modifier.fillMaxWidth()) {
+            SectionLabel(text = "Quick Apps")
+            Spacer(Modifier.height(10.dp))
+            if (telemetry.installedApps.isEmpty()) {
+                Text(
+                    text = if (conn == ConnectionState.CONNECTED) "No apps received yet" else "Connect to load apps",
+                    color = TextSecondary,
+                    fontSize = 13.sp
+                )
+            } else {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(end = 8.dp)
+                ) {
+                    items(telemetry.installedApps, key = { it.packageName }) { app ->
+                        AppChip(label = app.label) {
+                            vm.sendCommand(ControlAction.LAUNCH_APP, stringValue = app.packageName)
                         }
                     }
                 }
             }
         }
+
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -382,7 +377,7 @@ private fun NavButton(
         shape = RoundedCornerShape(12.dp),
         color = CardBg,
         modifier = modifier.height(64.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Border)
+        border = BorderStroke(1.dp, Border)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -402,7 +397,7 @@ private fun AppChip(label: String, onClick: () -> Unit) {
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
         color = CardBg,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Border)
+        border = BorderStroke(1.dp, Border)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -427,33 +422,60 @@ fun ConnectionScreen(
     initialPort: String,
     initialPin: String,
     error: String?,
+    connecting: Boolean,
     onConnect: (String, Int, String) -> Unit,
-    onBack: () -> Unit
+    onOpenSettings: () -> Unit
 ) {
     var ip by remember { mutableStateOf(initialIp) }
     var port by remember { mutableStateOf(initialPort.ifBlank { "8765" }) }
     var pin by remember { mutableStateOf(initialPin) }
 
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = Accent,
+        unfocusedBorderColor = Border,
+        focusedTextColor = TextPrimary,
+        unfocusedTextColor = TextPrimary,
+        focusedLabelColor = Accent,
+        unfocusedLabelColor = TextSecondary,
+        cursorColor = Accent
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(32.dp),
-        verticalArrangement = Arrangement.Center,
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("Connect to Host", color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Text("Enter the DeX tablet local IP and pairing PIN", color = TextSecondary)
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "Connect to Host",
+            color = TextPrimary,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Enter the DeX tablet local IP and pairing PIN",
+            color = TextSecondary,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(20.dp))
 
-        DexCard(modifier = Modifier.width(420.dp)) {
+        DexCard(
+            modifier = Modifier
+                .widthIn(max = 480.dp)
+                .fillMaxWidth()
+        ) {
             OutlinedTextField(
                 value = ip,
-                onValueChange = { ip = it },
+                onValueChange = { ip = it.trim() },
                 label = { Text("Host IP") },
+                placeholder = { Text("192.168.1.10") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                colors = fieldColors()
+                colors = fieldColors
             )
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
@@ -463,55 +485,58 @@ fun ConnectionScreen(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
-                colors = fieldColors()
+                colors = fieldColors
             )
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = pin,
                 onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() }) pin = it },
-                label = { Text("4-digit PIN") },
+                label = { Text("PIN") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 modifier = Modifier.fillMaxWidth(),
-                colors = fieldColors()
+                colors = fieldColors
             )
+
             if (!error.isNullOrBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Text(error, color = Danger, fontSize = 13.sp)
+                Spacer(Modifier.height(10.dp))
+                Text(text = error, color = Danger, fontSize = 13.sp)
             }
-            Spacer(Modifier.height(20.dp))
+
+            Spacer(Modifier.height(18.dp))
+
             Button(
                 onClick = {
                     val p = port.toIntOrNull() ?: 8765
-                    if (ip.isNotBlank() && pin.length == 4) onConnect(ip.trim(), p, pin)
+                    if (ip.isNotBlank() && pin.length == 4) onConnect(ip, p, pin)
                 },
-                enabled = ip.isNotBlank() && pin.length == 4,
+                enabled = !connecting && ip.isNotBlank() && pin.length == 4,
                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
             ) {
-                Text("Connect", fontWeight = FontWeight.Medium)
+                Text(
+                    text = if (connecting) "Connecting…" else "Connect",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = onBack,
-                colors = ButtonDefaults.buttonColors(containerColor = Border),
+
+            Spacer(Modifier.height(10.dp))
+
+            OutlinedButton(
+                onClick = onOpenSettings,
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
             ) {
                 Text("Settings / Switch mode")
             }
         }
+
+        Spacer(Modifier.height(24.dp))
     }
 }
-
-@Composable
-private fun fieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = Accent,
-    unfocusedBorderColor = Border,
-    focusedTextColor = TextPrimary,
-    unfocusedTextColor = TextPrimary,
-    focusedLabelColor = Accent,
-    unfocusedLabelColor = TextSecondary,
-    cursorColor = Accent
-)
