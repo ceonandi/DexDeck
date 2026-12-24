@@ -31,7 +31,6 @@ class TelemetryCollector(private val context: Context) {
             addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
-            // VOLUME_CHANGED_ACTION is a hidden system API; use the public string form
             addAction("android.media.VOLUME_CHANGED_ACTION")
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -61,7 +60,7 @@ class TelemetryCollector(private val context: Context) {
         val percent = if (level >= 0 && scale > 0) (level * 100) / scale else 0
         val status = batteryStatus?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
         val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                status == BatteryManager.BATTERY_STATUS_FULL
+            status == BatteryManager.BATTERY_STATUS_FULL
 
         val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -69,6 +68,7 @@ class TelemetryCollector(private val context: Context) {
         val isMuted = audioManager.isStreamMute(AudioManager.STREAM_MUSIC)
 
         val media = DexDeckNotificationListener.currentMedia
+        val notifs = DexDeckNotificationListener.currentNotifications
 
         val apps = if (includeApps) queryLaunchableApps() else _telemetry.value.installedApps
 
@@ -81,6 +81,7 @@ class TelemetryCollector(private val context: Context) {
             mediaArtist = media?.artist,
             isPlaying = media?.isPlaying ?: false,
             installedApps = apps,
+            notifications = notifs,
             timestampMs = System.currentTimeMillis()
         )
     }
