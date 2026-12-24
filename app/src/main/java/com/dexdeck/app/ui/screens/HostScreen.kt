@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dexdeck.app.MainViewModel
 import com.dexdeck.app.data.AppMode
+import com.dexdeck.app.host.NetworkUtils
 import com.dexdeck.app.service.DexDeckHostService
 import com.dexdeck.app.ui.components.DexCard
 import com.dexdeck.app.ui.components.SectionLabel
@@ -59,21 +60,35 @@ import com.dexdeck.app.ui.theme.Success
 import com.dexdeck.app.ui.theme.TextPrimary
 import com.dexdeck.app.ui.theme.TextSecondary
 import com.dexdeck.app.ui.theme.Warning
+import kotlinx.coroutines.delay
 
 @Composable
 fun HostScreen(vm: MainViewModel) {
     val pin by vm.pin.collectAsState()
     val localIp by vm.localIp.collectAsState()
-    val serverRunning by vm.serverRunning.collectAsState()
+    val serverRunningPref by vm.serverRunning.collectAsState()
     val clients by vm.connectedClients.collectAsState()
     val permA11y by vm.permAccessibility.collectAsState()
     val permNl by vm.permNotificationListener.collectAsState()
     val permNotif by vm.permNotifications.collectAsState()
+    val hostError by vm.hostError.collectAsState()
+
+    // Prefer live service instance over DataStore flag
+    var liveRunning by remember { mutableStateOf(DexDeckHostService.instance?.isServerRunning() == true) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            liveRunning = DexDeckHostService.instance?.isServerRunning() == true
+            delay(1000)
+        }
+    }
+    val serverRunning = liveRunning || serverRunningPref
 
     var pinEdit by remember { mutableStateOf(pin) }
     LaunchedEffect(pin) { pinEdit = pin }
 
     var showSettings by remember { mutableStateOf(false) }
+
+    val allIps = remember(localIp) { NetworkUtils.listLocalIpv4() }
 
     if (showSettings) {
         SettingsOverlay(
@@ -97,7 +112,6 @@ fun HostScreen(vm: MainViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
-        // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -131,22 +145,21 @@ fun HostScreen(vm: MainViewModel) {
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Connection card
         DexCard(modifier = Modifier.fillMaxWidth()) {
             SectionLabel(text = "Connection")
             Spacer(modifier = Modifier.height(12.dp))
 
-            Text("Local address", color = TextSecondary, fontSize = 12.sp)
+            Text("Primary IP (type this on the phone)", color = TextSecondary, fontSize = 12.sp)
             Spacer(modifier = Modifier.height(4.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "ws://$localIp:${DexDeckHostService.PORT}",
+                    text = localIp,
                     color = TextPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -163,12 +176,36 @@ fun HostScreen(vm: MainViewModel) {
                     )
                 }
             }
+            Text(
+                text = "Port: ${DexDeckHostService.PORT}",
+                color = TextSecondary,
+                fontSize = 13.sp,
+                fontFamily = FontFamily.Monospace
+            )
+
+            if (allIps.size > 1) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text("Other addresses on this device:", color = TextSecondary, fontSize = 12.sp)
+                allIps.filter { it.ip != localIp }.forEach { addr ->
+                    Text(
+                        text = "${addr.ip}  (${addr.interfaceName})",
+                        color = TextPrimary,
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+
+            if (!hostError.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(hostError!!, color = Danger, fontSize = 13.sp)
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
             HorizontalDivider(color = Border)
             Spacer(modifier = Modifier.height(16.dp))
 
-            Text("Pairing PIN", color = TextSecondary, fontSize = 12.sp)
+            Text("Pairing PIN (must match on phone)", color = TextSecondary, fontSize = 12.sp)
             Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -203,16 +240,12 @@ fun HostScreen(vm: MainViewModel) {
                     onClick = { if (pinEdit.length == 4) vm.setPin(pinEdit) },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.height(48.dp)
-                ) {
-                    Text("Save")
-                }
+                ) { Text("Save") }
                 OutlinedButton(
                     onClick = { vm.regeneratePin() },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.height(48.dp)
-                ) {
-                    Text("New PIN")
-                }
+                ) { Text("New PIN") }
             }
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -222,9 +255,7 @@ fun HostScreen(vm: MainViewModel) {
                     onClick = { vm.stopHostService() },
                     colors = ButtonDefaults.buttonColors(containerColor = Danger),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
+                    modifier = Modifier.fillMaxWidth().height(52.dp)
                 ) {
                     Text("Stop Server", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -233,18 +264,24 @@ fun HostScreen(vm: MainViewModel) {
                     onClick = { vm.startHostService() },
                     colors = ButtonDefaults.buttonColors(containerColor = Accent),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
+                    modifier = Modifier.fillMaxWidth().height(52.dp)
                 ) {
                     Text("Start Server", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
+            }
+
+            if (!serverRunning) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Server must show ON before the phone can connect.",
+                    color = Warning,
+                    fontSize = 12.sp
+                )
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Checklist card — one item per row, no overlap
         DexCard(modifier = Modifier.fillMaxWidth()) {
             SectionLabel(text = "Setup checklist")
             Spacer(modifier = Modifier.height(4.dp))
@@ -292,9 +329,7 @@ fun HostScreen(vm: MainViewModel) {
             OutlinedButton(
                 onClick = { vm.refreshPermissions() },
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
+                modifier = Modifier.fillMaxWidth().height(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Refresh,
