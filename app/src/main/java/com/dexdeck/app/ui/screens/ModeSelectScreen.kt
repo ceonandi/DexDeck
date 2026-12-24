@@ -12,17 +12,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.TabletAndroid
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -70,14 +72,24 @@ fun ModeSelectScreen(vm: MainViewModel) {
                 title = "HOST",
                 subtitle = "DeX tablet\nWebSocket server",
                 icon = Icons.Default.TabletAndroid,
-                onClick = { vm.setMode(AppMode.HOST) }
+                onClick = {
+                    try {
+                        vm.setMode(AppMode.HOST)
+                    } catch (_: Exception) {
+                    }
+                }
             )
             ModeCard(
                 modifier = Modifier.weight(1f),
                 title = "CLIENT",
                 subtitle = "Controller phone\nFullscreen dashboard",
                 icon = Icons.Default.PhoneAndroid,
-                onClick = { vm.setMode(AppMode.CLIENT) }
+                onClick = {
+                    try {
+                        vm.setMode(AppMode.CLIENT)
+                    } catch (_: Exception) {
+                    }
+                }
             )
         }
     }
@@ -92,12 +104,12 @@ private fun ModeCard(
     onClick: () -> Unit
 ) {
     DexCard(
-        modifier = modifier.clickable(role = Role.Button, onClick = onClick)
+        modifier = modifier.clickable(onClick = onClick)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp),
+                .padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(
@@ -122,12 +134,16 @@ private fun ModeCard(
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(14.dp))
-            Text(
-                text = "Tap to select",
-                color = Accent,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium
-            )
+            Button(
+                onClick = onClick,
+                colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Text("Select $title", fontWeight = FontWeight.Medium)
+            }
         }
     }
 }
