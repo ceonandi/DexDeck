@@ -28,6 +28,7 @@ class AppPreferences(private val context: Context) {
         val HOST_PORT = intPreferencesKey("host_port")
         val LAST_PIN = stringPreferencesKey("last_pin")
         val SERVER_RUNNING = booleanPreferencesKey("server_running")
+        val FAVORITE_APPS = stringPreferencesKey("favorite_apps")
     }
 
     val modeFlow: Flow<AppMode> = context.dataStore.data.map { prefs ->
@@ -46,6 +47,12 @@ class AppPreferences(private val context: Context) {
     val hostPortFlow: Flow<Int> = context.dataStore.data.map { it[Keys.HOST_PORT] ?: 8765 }
     val lastPinFlow: Flow<String> = context.dataStore.data.map { it[Keys.LAST_PIN] ?: "" }
     val serverRunningFlow: Flow<Boolean> = context.dataStore.data.map { it[Keys.SERVER_RUNNING] ?: false }
+
+    val favoriteAppsFlow: Flow<Set<String>> = context.dataStore.data.map { prefs ->
+        val raw = prefs[Keys.FAVORITE_APPS] ?: ""
+        if (raw.isBlank()) emptySet()
+        else raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
 
     suspend fun ensurePin(): String {
         val existing = context.dataStore.data.first()[Keys.PIN]
@@ -75,9 +82,44 @@ class AppPreferences(private val context: Context) {
         context.dataStore.edit { it[Keys.SERVER_RUNNING] = running }
     }
 
+    suspend fun toggleFavoriteApp(packageName: String) {
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.FAVORITE_APPS] ?: "")
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableSet()
+            if (!current.add(packageName)) current.remove(packageName)
+            prefs[Keys.FAVORITE_APPS] = current.joinToString(",")
+        }
+    }
+
     companion object {
         fun generateDefaultPin(): String {
             return Random.nextInt(1000, 9999).toString()
+        }
+
+        /** Pairing payload encoded in QR / deep link */
+        fun pairingUri(ip: String, port: Int, pin: String): String =
+            "dexdeck://connect?ip=${ip.trim()}&port=$port&pin=${pin.trim()}"
+
+        fun parsePairingUri(raw: String): Triple<String, Int, String>? {
+            val s = raw.trim()
+            return try {
+                if (s.startsWith("dexdeck://connect")) {
+                    val q = s.substringAfter('?', "")
+                    val map = q.split('&').mapNotNull {
+                        val i = it.indexOf('=')
+                        if (i <= 0) null else it.substring(0, i) to it.substring(i + 1)
+                    }.toMap()
+                    val ip = map["ip"] ?: return null
+                    val port = map["port"]?.toIntOrNull() ?: 8765
+                    val pin = map["pin"] ?: "0000"
+                    Triple(ip, port, pin)
+                } else null
+            } catch (_: Exception) {
+                null
+            }
         }
     }
 }
