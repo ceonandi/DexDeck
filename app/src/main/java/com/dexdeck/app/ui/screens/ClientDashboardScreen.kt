@@ -126,13 +126,9 @@ fun ClientDashboardScreen(vm: MainViewModel) {
     val error by vm.lastError.collectAsState()
     val favorites by vm.favoriteApps.collectAsState()
 
-    var showConnect by remember { mutableStateOf(true) }
+    var showConnect by remember { mutableStateOf(false) } // Bluetooth-only, no WiFi gate
     var showSettings by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf(ClientPanel.TRACKPAD) }
-
-    LaunchedEffect(conn) {
-        if (conn == ConnectionState.CONNECTED) showConnect = false
-    }
 
     if (showSettings) {
         SettingsOverlay(
@@ -280,7 +276,7 @@ private fun TrackpadPanel(vm: MainViewModel) {
                 }
             }) { Text(if (hidState is BluetoothHidController.HidState.Idle || hidState is BluetoothHidController.HidState.Error) "Start BT" else "Stop BT") }
         }
-        Text("Drag = move · Tap = click · Long-press = right click", color = TextSecondary, fontSize = 12.sp)
+        Text("Drag to move cursor · Tap to click · Long-press for right click", color = TextSecondary, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
         Box(
             modifier = Modifier
@@ -332,7 +328,7 @@ private fun TrackpadPanel(vm: MainViewModel) {
                                 val x2 = end.x.coerceIn(0f, padSize.width.toFloat()) / padSize.width
                                 val y2 = end.y.coerceIn(0f, padSize.height.toFloat()) / padSize.height
                                 val dist = sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1))
-                                if (dist > 0.03f) {
+                                if (dist > 0.01f) {
                                     if (vm.hid.isConnected) {
                                         val dx = ((x2 - x1) * 80).toInt()
                                         val dy = ((y2 - y1) * 80).toInt()
@@ -357,6 +353,15 @@ private fun TrackpadPanel(vm: MainViewModel) {
                         onDrag = { change, dragAmount ->
                             change.consume()
                             accum += dragAmount
+                            if (vm.hid.isConnected) {
+                                // Continuous relative movement for smooth trackpad
+                                val sens = 1.8f
+                                val dx = (dragAmount.x * sens).toInt()
+                                val dy = (dragAmount.y * sens).toInt()
+                                if (dx != 0 || dy != 0) {
+                                    vm.hid.sendMouse(dx, dy)
+                                }
+                            }
                         }
                     )
                 },
@@ -473,11 +478,11 @@ private fun MultimediaPanel(vm: MainViewModel, telemetry: TelemetryPayload) {
             Text(telemetry.mediaArtist ?: "—", color = TextSecondary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundBtn(Icons.Default.SkipPrevious) { vm.sendCommand(ControlAction.MEDIA_PREV) }
+                RoundBtn(Icons.Default.SkipPrevious) { if (vm.hid.isConnected) vm.hid.sendConsumer(0x00B6) else {} }
                 RoundBtn(if (telemetry.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, large = true) {
-                    vm.sendCommand(ControlAction.MEDIA_PLAY_PAUSE)
+                    if (vm.hid.isConnected) vm.hid.sendConsumer(0x00CD)
                 }
-                RoundBtn(Icons.Default.SkipNext) { vm.sendCommand(ControlAction.MEDIA_NEXT) }
+                RoundBtn(Icons.Default.SkipNext) { if (vm.hid.isConnected) vm.hid.sendConsumer(0x00B5) else {} }
             }
         }
         DexCard(modifier = Modifier.fillMaxWidth()) {
@@ -485,7 +490,7 @@ private fun MultimediaPanel(vm: MainViewModel, telemetry: TelemetryPayload) {
             Spacer(Modifier.height(6.dp))
             var sliderVal by remember(telemetry.volumePercent) { mutableFloatStateOf(telemetry.volumePercent.toFloat()) }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { vm.sendCommand(ControlAction.VOLUME_MUTE) }) {
+                IconButton(onClick = { if (vm.hid.isConnected) vm.hid.sendConsumer(0x00E2) }) {
                     Icon(if (telemetry.isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, null, tint = if (telemetry.isMuted) Danger else Accent)
                 }
                 Slider(
@@ -557,7 +562,7 @@ private fun NumpadPanel(vm: MainViewModel) {
                                 "Vol−" -> vm.sendCommand(ControlAction.VOLUME_DOWN)
                                 "Vol+" -> vm.sendCommand(ControlAction.VOLUME_UP)
                                 "0" -> vm.sendCommand(ControlAction.VOLUME_MUTE)
-                                else -> vm.sendCommand(ControlAction.MEDIA_PLAY_PAUSE)
+                                else -> if (vm.hid.isConnected) vm.hid.sendConsumer(0x00CD)
                             }
                         },
                         shape = RoundedCornerShape(12.dp),
@@ -580,10 +585,10 @@ private fun PresenterPanel(vm: MainViewModel) {
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionLabel(text = "Presenter")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            PanelBtn("Previous", Modifier.weight(1f).height(56.dp)) { vm.sendCommand(ControlAction.MEDIA_PREV) }
-            PanelBtn("Next", Modifier.weight(1f).height(56.dp)) { vm.sendCommand(ControlAction.MEDIA_NEXT) }
+            PanelBtn("Previous", Modifier.weight(1f).height(56.dp)) { if (vm.hid.isConnected) vm.hid.sendConsumer(0x00B6) }
+            PanelBtn("Next", Modifier.weight(1f).height(56.dp)) { if (vm.hid.isConnected) vm.hid.sendConsumer(0x00B5) }
         }
-        PanelBtn("Play / Pause", Modifier.fillMaxWidth().height(56.dp)) { vm.sendCommand(ControlAction.MEDIA_PLAY_PAUSE) }
+        PanelBtn("Play / Pause", Modifier.fillMaxWidth().height(56.dp)) { if (vm.hid.isConnected) vm.hid.sendConsumer(0x00CD) }
         PanelBtn("Back", Modifier.fillMaxWidth().height(56.dp)) { vm.sendCommand(ControlAction.GLOBAL_BACK) }
         PanelBtn("Home", Modifier.fillMaxWidth().height(56.dp)) { vm.sendCommand(ControlAction.GLOBAL_HOME) }
     }

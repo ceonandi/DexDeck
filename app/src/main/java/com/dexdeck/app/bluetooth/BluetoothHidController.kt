@@ -113,6 +113,21 @@ class BluetoothHidController(private val context: Context) {
         } catch (_: Exception) {}
     }
 
+
+    fun sendConsumer(usage: Int) {
+        val dev = host ?: return
+        val report = byteArrayOf((usage and 0xFF).toByte(), ((usage shr 8) and 0xFF).toByte())
+        try {
+            hidDevice?.sendReport(dev, REPORT_ID_CONSUMER, report)
+            worker.execute {
+                try {
+                    Thread.sleep(40)
+                    hidDevice?.sendReport(dev, REPORT_ID_CONSUMER, byteArrayOf(0, 0))
+                } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {}
+    }
+
     fun sendText(text: String) {
         text.forEach { ch ->
             val (mod, code) = charToHid(ch) ?: return@forEach
@@ -188,6 +203,7 @@ class BluetoothHidController(private val context: Context) {
         private const val TAG = "DexDeckHid"
         const val REPORT_ID_KEYBOARD = 1
         const val REPORT_ID_MOUSE = 2
+        const val REPORT_ID_CONSUMER = 3
 
         val REPORT_DESCRIPTOR: ByteArray = intArrayOf(
             0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x85, 0x01,
@@ -200,7 +216,11 @@ class BluetoothHidController(private val context: Context) {
             0x05, 0x09, 0x19, 0x01, 0x29, 0x03, 0x15, 0x00, 0x25, 0x01, 0x95, 0x03, 0x75, 0x01, 0x81, 0x02,
             0x95, 0x01, 0x75, 0x05, 0x81, 0x01,
             0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x38, 0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x03, 0x81, 0x06,
-            0xC0, 0xC0
+            0xC0, 0xC0,
+            // Consumer Control (Report ID 3) - media keys
+            0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01, 0x85, 0x03,
+            0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x10, 0x19, 0x00, 0x2A, 0x9C, 0x02, 0x81, 0x02,
+            0xC0
         ).map { it.toByte() }.toByteArray()
 
         private fun charToHid(c: Char): Pair<Int, Int>? {
