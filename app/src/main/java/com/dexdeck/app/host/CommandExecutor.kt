@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.os.Build
+import android.util.Log
 import android.view.KeyEvent
 import com.dexdeck.app.protocol.ControlAction
 import com.dexdeck.app.protocol.ControlCommand
@@ -16,7 +17,11 @@ class CommandExecutor(private val context: Context) {
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
+    var lastError: String? = null
+        private set
+
     fun execute(cmd: ControlCommand): Boolean {
+        lastError = null
         return try {
             when (cmd.action) {
                 ControlAction.MEDIA_PLAY_PAUSE -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
@@ -81,22 +86,44 @@ class CommandExecutor(private val context: Context) {
                 ControlAction.REFRESH_STATE -> true
                 ControlAction.TYPE_TEXT -> {
                     val text = cmd.stringValue ?: return false
-                    DexDeckAccessibilityService.instance?.typeText(text) ?: false
+                    val svc = DexDeckAccessibilityService.instance
+                    if (svc == null) {
+                        lastError = "Accessibility is OFF on the tablet"
+                        Log.w(TAG, "TYPE_TEXT failed: a11y null")
+                        return false
+                    }
+                    svc.typeText(text)
                 }
                 ControlAction.GESTURE_TAP -> {
                     val parts = parseNorms(cmd.stringValue, 2) ?: return false
-                    DexDeckAccessibilityService.instance?.gestureTap(parts[0], parts[1]) ?: false
+                    val svc = DexDeckAccessibilityService.instance
+                    if (svc == null) {
+                        lastError = "Accessibility is OFF — enable it for trackpad"
+                        Log.w(TAG, "GESTURE_TAP failed: a11y null")
+                        return false
+                    }
+                    svc.gestureTap(parts[0], parts[1])
                 }
                 ControlAction.GESTURE_LONG_PRESS -> {
                     val parts = parseNorms(cmd.stringValue, 2) ?: return false
-                    DexDeckAccessibilityService.instance?.gestureLongPress(parts[0], parts[1]) ?: false
+                    val svc = DexDeckAccessibilityService.instance
+                    if (svc == null) {
+                        lastError = "Accessibility is OFF — enable it for trackpad"
+                        Log.w(TAG, "GESTURE_LONG_PRESS failed: a11y null")
+                        return false
+                    }
+                    svc.gestureLongPress(parts[0], parts[1])
                 }
                 ControlAction.GESTURE_SWIPE -> {
                     val parts = parseNorms(cmd.stringValue, 4) ?: return false
                     val duration = cmd.intValue ?: 280
-                    DexDeckAccessibilityService.instance?.gestureSwipe(
-                        parts[0], parts[1], parts[2], parts[3], duration
-                    ) ?: false
+                    val svc = DexDeckAccessibilityService.instance
+                    if (svc == null) {
+                        lastError = "Accessibility is OFF — enable it for trackpad"
+                        Log.w(TAG, "GESTURE_SWIPE failed: a11y null")
+                        return false
+                    }
+                    svc.gestureSwipe(parts[0], parts[1], parts[2], parts[3], duration)
                 }
                 ControlAction.DISMISS_NOTIFICATION -> {
                     val key = cmd.stringValue ?: return false
@@ -106,7 +133,9 @@ class CommandExecutor(private val context: Context) {
                     DexDeckNotificationListener.instance?.dismissAll() ?: false
                 }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e(TAG, "execute failed", e)
+            lastError = e.message
             false
         }
     }
@@ -156,7 +185,16 @@ class CommandExecutor(private val context: Context) {
     }
 
     private fun performGlobal(action: Int): Boolean {
-        val service = DexDeckAccessibilityService.instance ?: return false
+        val service = DexDeckAccessibilityService.instance
+        if (service == null) {
+            lastError = "Accessibility is OFF — enable it for Home/Back"
+            Log.w(TAG, "performGlobal failed: a11y null")
+            return false
+        }
         return service.performGlobalAction(action)
+    }
+
+    companion object {
+        private const val TAG = "DexDeckExecutor"
     }
 }
