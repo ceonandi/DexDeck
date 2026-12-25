@@ -18,6 +18,7 @@ import com.dexdeck.app.data.AppMode
 import com.dexdeck.app.data.AppPreferences
 import com.dexdeck.app.host.NetworkUtils
 import com.dexdeck.app.protocol.ControlAction
+import com.dexdeck.app.bluetooth.BluetoothHidController
 import com.dexdeck.app.protocol.TelemetryPayload
 import com.dexdeck.app.service.DexDeckAccessibilityService
 import com.dexdeck.app.service.DexDeckHostService
@@ -32,6 +33,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    val hid = BluetoothHidController(application)
 
     private val prefs = AppPreferences(application)
 

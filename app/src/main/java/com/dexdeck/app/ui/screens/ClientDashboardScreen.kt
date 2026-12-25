@@ -246,7 +246,26 @@ private fun TrackpadPanel(vm: MainViewModel) {
 
     Column(modifier = Modifier.fillMaxSize()) {
         SectionLabel(text = "Trackpad")
-        Text("Drag = swipe · Tap = click · Long-press = long click", color = TextSecondary, fontSize = 12.sp)
+        val hidState by vm.hid.state.collectAsState()
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                when (hidState) {
+                    is BluetoothHidController.HidState.Connected -> "BT: ${(hidState as BluetoothHidController.HidState.Connected).name}"
+                    is BluetoothHidController.HidState.WaitingForConnection -> "BT: waiting for pair"
+                    is BluetoothHidController.HidState.Error -> "BT: ${(hidState as BluetoothHidController.HidState.Error).message}"
+                    else -> "BT: off"
+                },
+                color = TextSecondary, fontSize = 12.sp
+            )
+            TextButton(onClick = {
+                if (hidState is BluetoothHidController.HidState.Idle || hidState is BluetoothHidController.HidState.Error) {
+                    vm.hid.start()
+                } else {
+                    vm.hid.stop()
+                }
+            }) { Text(if (hidState is BluetoothHidController.HidState.Idle || hidState is BluetoothHidController.HidState.Error) "Start BT" else "Stop BT") }
+        }
+        Text("Drag = move · Tap = click · Long-press = right click", color = TextSecondary, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
         Box(
             modifier = Modifier
@@ -260,16 +279,26 @@ private fun TrackpadPanel(vm: MainViewModel) {
                             if (padSize.width > 0 && padSize.height > 0) {
                                 val x = offset.x / padSize.width
                                 val y = offset.y / padSize.height
-                                vm.sendCommand(ControlAction.GESTURE_TAP, stringValue = "$x,$y")
-                                feedback = "Tap sent"
+                                if (vm.hid.isConnected) {
+                                    vm.hid.sendMouseClick(1)
+                                    feedback = "BT click"
+                                } else {
+                                    vm.sendCommand(ControlAction.GESTURE_TAP, stringValue = "$x,$y")
+                                    feedback = "Tap sent"
+                                }
                             }
                         },
                         onLongPress = { offset ->
                             if (padSize.width > 0 && padSize.height > 0) {
                                 val x = offset.x / padSize.width
                                 val y = offset.y / padSize.height
-                                vm.sendCommand(ControlAction.GESTURE_LONG_PRESS, stringValue = "$x,$y")
-                                feedback = "Long-press sent"
+                                if (vm.hid.isConnected) {
+                                    vm.hid.sendMouseClick(2)
+                                    feedback = "BT right-click"
+                                } else {
+                                    vm.sendCommand(ControlAction.GESTURE_LONG_PRESS, stringValue = "$x,$y")
+                                    feedback = "Long-press sent"
+                                }
                             }
                         }
                     )
@@ -291,12 +320,19 @@ private fun TrackpadPanel(vm: MainViewModel) {
                                 val y2 = end.y.coerceIn(0f, padSize.height.toFloat()) / padSize.height
                                 val dist = sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1))
                                 if (dist > 0.03f) {
-                                    vm.sendCommand(
-                                        ControlAction.GESTURE_SWIPE,
-                                        intValue = 250,
-                                        stringValue = "$x1,$y1,$x2,$y2"
-                                    )
-                                    feedback = "Swipe sent"
+                                    if (vm.hid.isConnected) {
+                                        val dx = ((x2 - x1) * 80).toInt()
+                                        val dy = ((y2 - y1) * 80).toInt()
+                                        vm.hid.sendMouse(dx, dy)
+                                        feedback = "BT move"
+                                    } else {
+                                        vm.sendCommand(
+                                            ControlAction.GESTURE_SWIPE,
+                                            intValue = 250,
+                                            stringValue = "$x1,$y1,$x2,$y2"
+                                        )
+                                        feedback = "Swipe sent"
+                                    }
                                 } else {
                                     feedback = "Tap sent"
                                     vm.sendCommand(ControlAction.GESTURE_TAP, stringValue = "$x1,$y1")
@@ -351,7 +387,7 @@ private fun KeyboardPanel(vm: MainViewModel) {
         Button(
             onClick = {
                 if (text.isNotEmpty()) {
-                    vm.sendCommand(ControlAction.TYPE_TEXT, stringValue = text)
+                    if (vm.hid.isConnected) { vm.hid.sendText(text); } else { vm.sendCommand(ControlAction.TYPE_TEXT, stringValue = text) }
                 }
             },
             enabled = text.isNotEmpty(),
