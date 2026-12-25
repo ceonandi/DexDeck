@@ -54,16 +54,16 @@ jobs:
             ## DeXDeck ${{ github.ref_name }}
 
             ### Changes
-            - UI colors match portfolio (pure black / white monochrome)
-            - Fixed IP parsing (no more truncated "192." hosts)
-            - Faster connection failure detection (TCP probe)
-            - Clearer errors when Host is unreachable
+            - Trackpad more reliable (tap / long-press / swipe)
+            - Visual feedback on the phone when a gesture is sent
+            - Clearer errors if Accessibility is OFF on the tablet
+            - Better screen-size handling for DeX gestures
 
             ### Install
             1. Download `app-debug.apk` from Assets
             2. Install on tablet (HOST) and phone (CLIENT)
-            3. Enable Accessibility + Notification access on HOST
-            4. Start Server, enter full IP + PIN or scan QR
+            3. On the tablet: enable Accessibility for DeXDeck (required for touch)
+            4. Start Server, connect from the phone
           files: app/build/outputs/apk/debug/*.apk
           draft: false
           prerelease: false
