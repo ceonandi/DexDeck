@@ -15,7 +15,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -23,6 +22,8 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import java.net.ConnectException
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
@@ -43,7 +44,7 @@ class ClientWebSocket(
     }
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .writeTimeout(10, TimeUnit.SECONDS)
         .pingInterval(20, TimeUnit.SECONDS)
@@ -70,8 +71,7 @@ class ClientWebSocket(
     fun connect(ip: String, port: Int, pin: String) {
         val parsed = parseHostAndPort(ip, port)
         if (parsed == null) {
-            _lastError.value =
-                "Invalid IP. Use full address like 192.168.1.10 (not just 192.)"
+            _lastError.value = "Invalid IP. Use full address like 192.168.1.10"
             _state.value = ConnectionState.DISCONNECTED
             return
         }
@@ -95,7 +95,9 @@ class ClientWebSocket(
         s = s.substringBefore("/").trim()
 
         var port = defaultPort.coerceIn(1, 65535)
-        val withPort = Regex("^(\\d{1,3}(?:\\.\\d{1,3}){3}):(\\d{1,5})$").matchEntire(s)
+
+        // ip:port
+        val withPort = Regex("""^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$""").matchEntire(s)
         if (withPort != null) {
             s = withPort.groupValues[1]
             port = withPort.groupValues[2].toIntOrNull()?.coerceIn(1, 65535) ?: defaultPort
@@ -103,7 +105,7 @@ class ClientWebSocket(
 
         s = s.filter { it.isDigit() || it == '.' }
 
-        val ipv4 = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$").matchEntire(s)
+        val ipv4 = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$""").matchEntire(s)
             ?: return null
         val octets = listOf(
             ipv4.groupValues[1].toIntOrNull() ?: return null,
@@ -150,12 +152,6 @@ class ClientWebSocket(
             _state.value = ConnectionState.DISCONNECTED
             return
         }
-        val httpCheck = "http://$hostIp:$hostPort/".toHttpUrlOrNull()
-        if (httpCheck == null || httpCheck.host != hostIp) {
-            _lastError.value = "Invalid host: $hostIp"
-            _state.value = ConnectionState.DISCONNECTED
-            return
-        }
 
         _state.value = if (_state.value == ConnectionState.DISCONNECTED) {
             ConnectionState.CONNECTING
@@ -166,16 +162,36 @@ class ClientWebSocket(
 
         webSocketRef.getAndSet(null)?.cancel()
 
-        val url = "ws://$hostIp:$hostPort"
-        Log.i(TAG, "Connecting to $url")
-        try {
-            val request = Request.Builder().url(url).build()
-            val ws = client.newWebSocket(request, listener)
-            webSocketRef.set(ws)
-        } catch (e: Exception) {
-            Log.e(TAG, "newWebSocket failed", e)
-            _lastError.value = e.message ?: "Connect failed"
-            _state.value = ConnectionState.DISCONNECTED
+        // Quick TCP probe first so we fail fast with a clear message
+        scope.launch(Dispatchers.IO) {
+            val reachable = try {
+                Socket().use { sock ->
+                    sock.connect(InetSocketAddress(hostIp, hostPort), 4000)
+                    true
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "TCP probe failed: ${e.message}")
+                false
+            }
+
+            if (!reachable) {
+                _lastError.value = "Cannot reach $hostIp:$hostPort. Is the Host server ON? Same Wi-Fi?"
+                _state.value = ConnectionState.DISCONNECTED
+                if (!intentionalClose.get()) scheduleReconnect()
+                return@launch
+            }
+
+            val url = "ws://$hostIp:$hostPort"
+            Log.i(TAG, "Connecting to $url")
+            try {
+                val request = Request.Builder().url(url).build()
+                val ws = client.newWebSocket(request, listener)
+                webSocketRef.set(ws)
+            } catch (e: Exception) {
+                Log.e(TAG, "newWebSocket failed", e)
+                _lastError.value = e.message ?: "Connect failed"
+                _state.value = ConnectionState.DISCONNECTED
+            }
         }
     }
 
