@@ -5,19 +5,20 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val Bg = Color(0xFF0B0D12)
-val CardBg = Color(0xFF141821)
-val Border = Color(0xFF232A38)
-val Accent = Color(0xFF4F8CFF)
-val TextPrimary = Color(0xFFE8EAED)
-val TextSecondary = Color(0xFF9AA0A6)
-val Success = Color(0xFF34C759)
-val Warning = Color(0xFFFF9F0A)
-val Danger = Color(0xFFFF453A)
+// Matching ceonandi.github.io portfolio: pure black editorial monochrome
+val Bg = Color(0xFF000000)
+val CardBg = Color(0xFF0A0A0A)
+val Border = Color(0xFF2A2A2A)
+val Accent = Color(0xFFFFFFFF)
+val TextPrimary = Color(0xFFFFFFFF)
+val TextSecondary = Color(0xFFA0A0A0)
+val Success = Color(0xFFE8E8E8)
+val Warning = Color(0xFFA0A0A0)
+val Danger = Color(0xFFFFFFFF)
 
 private val DarkColors = darkColorScheme(
     primary = Accent,
-    onPrimary = Color.White,
+    onPrimary = Color.Black,
     secondary = Accent,
     background = Bg,
     surface = CardBg,
