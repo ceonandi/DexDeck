@@ -242,10 +242,11 @@ private fun TrackpadPanel(vm: MainViewModel) {
     var padSize by remember { mutableStateOf(IntSize.Zero) }
     var last by remember { mutableStateOf<Offset?>(null) }
     var accum by remember { mutableStateOf(Offset.Zero) }
+    var feedback by remember { mutableStateOf("Touch surface") }
 
     Column(modifier = Modifier.fillMaxSize()) {
         SectionLabel(text = "Trackpad")
-        Text("Drag to swipe on host · tap / long-press", color = TextSecondary, fontSize = 12.sp)
+        Text("Drag = swipe · Tap = click · Long-press = long click", color = TextSecondary, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
         Box(
             modifier = Modifier
@@ -260,6 +261,7 @@ private fun TrackpadPanel(vm: MainViewModel) {
                                 val x = offset.x / padSize.width
                                 val y = offset.y / padSize.height
                                 vm.sendCommand(ControlAction.GESTURE_TAP, stringValue = "$x,$y")
+                                feedback = "Tap sent"
                             }
                         },
                         onLongPress = { offset ->
@@ -267,6 +269,7 @@ private fun TrackpadPanel(vm: MainViewModel) {
                                 val x = offset.x / padSize.width
                                 val y = offset.y / padSize.height
                                 vm.sendCommand(ControlAction.GESTURE_LONG_PRESS, stringValue = "$x,$y")
+                                feedback = "Long-press sent"
                             }
                         }
                     )
@@ -276,6 +279,7 @@ private fun TrackpadPanel(vm: MainViewModel) {
                         onDragStart = { offset ->
                             last = offset
                             accum = Offset.Zero
+                            feedback = "Dragging…"
                         },
                         onDragEnd = {
                             val start = last
@@ -285,15 +289,17 @@ private fun TrackpadPanel(vm: MainViewModel) {
                                 val y1 = start.y / padSize.height
                                 val x2 = end.x.coerceIn(0f, padSize.width.toFloat()) / padSize.width
                                 val y2 = end.y.coerceIn(0f, padSize.height.toFloat()) / padSize.height
-                                val dist = sqrt(
-                                    (x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)
-                                )
-                                if (dist > 0.04f) {
+                                val dist = sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1))
+                                if (dist > 0.03f) {
                                     vm.sendCommand(
                                         ControlAction.GESTURE_SWIPE,
-                                        intValue = 280,
+                                        intValue = 250,
                                         stringValue = "$x1,$y1,$x2,$y2"
                                     )
+                                    feedback = "Swipe sent"
+                                } else {
+                                    feedback = "Tap sent"
+                                    vm.sendCommand(ControlAction.GESTURE_TAP, stringValue = "$x1,$y1")
                                 }
                             }
                             last = null
@@ -302,6 +308,7 @@ private fun TrackpadPanel(vm: MainViewModel) {
                         onDragCancel = {
                             last = null
                             accum = Offset.Zero
+                            feedback = "Touch surface"
                         },
                         onDrag = { change, dragAmount ->
                             change.consume()
@@ -311,7 +318,7 @@ private fun TrackpadPanel(vm: MainViewModel) {
                 },
             contentAlignment = Alignment.Center
         ) {
-            Text("Touch surface", color = TextSecondary, fontSize = 14.sp)
+            Text(feedback, color = TextSecondary, fontSize = 14.sp)
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {

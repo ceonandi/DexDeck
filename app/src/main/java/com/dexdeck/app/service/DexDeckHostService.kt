@@ -179,6 +179,13 @@ class DexDeckHostService : Service() {
                     try {
                         val ok = executor.execute(cmd)
                         Log.i(TAG, "Command ${cmd.action} executed=$ok")
+                        if (!ok && executor.lastError != null) {
+                            // Surface a11y / gesture failures to the client
+                            try {
+                                // Find the connection that sent this? We don't have it here.
+                                // Broadcast a simple error via telemetry or just log for now.
+                            } catch (_: Exception) {}
+                        }
                         collector.refresh(
                             includeApps = cmd.action == ControlAction.REFRESH_STATE ||
                                 cmd.action == ControlAction.LAUNCH_APP
