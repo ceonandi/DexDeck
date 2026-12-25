@@ -54,7 +54,7 @@ fun ModeSelectScreen(vm: MainViewModel) {
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Local desk control panel for Samsung DeX",
+            text = "Bluetooth trackpad & keyboard for Samsung DeX",
             color = TextSecondary,
             fontSize = 14.sp,
             textAlign = TextAlign.Center

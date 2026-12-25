@@ -142,20 +142,6 @@ fun ClientDashboardScreen(vm: MainViewModel) {
         return
     }
 
-    if (showConnect || conn != ConnectionState.CONNECTED) {
-        ConnectionScreen(
-            initialIp = savedIp,
-            initialPort = if (savedPort > 0) savedPort.toString() else "8765",
-            initialPin = savedPin,
-            error = error,
-            connecting = conn == ConnectionState.CONNECTING || conn == ConnectionState.RECONNECTING,
-            onConnect = { ip, port, pin ->
-                try { vm.connectClient(ip, port, pin) } catch (_: Exception) {}
-            },
-            onOpenSettings = { showSettings = true }
-        )
-        if (conn != ConnectionState.CONNECTED) return
-    }
 
     Row(modifier = Modifier.fillMaxSize().background(Bg)) {
         Column(
@@ -177,7 +163,7 @@ fun ClientDashboardScreen(vm: MainViewModel) {
             SideItem("Presenter", Icons.Default.PresentToAll, panel == ClientPanel.PRESENTER) { panel = ClientPanel.PRESENTER }
             Spacer(Modifier.height(10.dp))
             Text("System", color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-            SideItem("Reconnect", Icons.Default.SettingsSuggest, false) { showConnect = true }
+            // Reconnect removed — Bluetooth only
             SideItem("Settings", Icons.Default.Settings, false) { showSettings = true }
         }
 
