@@ -5,6 +5,7 @@ import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.os.Bundle
 import android.util.Log
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -13,6 +14,7 @@ class DexDeckAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        Log.i(TAG, "AccessibilityService connected")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
@@ -21,40 +23,55 @@ class DexDeckAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        Log.i(TAG, "AccessibilityService destroyed")
         super.onDestroy()
+    }
+
+    private fun screenSize(): Pair<Int, Int> {
+        return try {
+            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+            val bounds = wm.currentWindowMetrics.bounds
+            bounds.width() to bounds.height()
+        } catch (_: Exception) {
+            val dm = resources.displayMetrics
+            dm.widthPixels to dm.heightPixels
+        }
     }
 
     /** x,y in 0..1 relative to screen */
     fun gestureTap(xNorm: Float, yNorm: Float): Boolean {
-        val dm = resources.displayMetrics
-        val x = (xNorm.coerceIn(0f, 1f) * dm.widthPixels)
-        val y = (yNorm.coerceIn(0f, 1f) * dm.heightPixels)
+        val (w, h) = screenSize()
+        val x = xNorm.coerceIn(0f, 1f) * w
+        val y = yNorm.coerceIn(0f, 1f) * h
+        Log.i(TAG, "gestureTap norm=($xNorm,$yNorm) px=($x,$y) screen=${w}x$h")
         val path = Path().apply { moveTo(x, y) }
-        val stroke = GestureDescription.StrokeDescription(path, 0, 60)
+        val stroke = GestureDescription.StrokeDescription(path, 0, 80)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return dispatchGesture(gesture, null, null)
     }
 
     fun gestureLongPress(xNorm: Float, yNorm: Float): Boolean {
-        val dm = resources.displayMetrics
-        val x = (xNorm.coerceIn(0f, 1f) * dm.widthPixels)
-        val y = (yNorm.coerceIn(0f, 1f) * dm.heightPixels)
+        val (w, h) = screenSize()
+        val x = xNorm.coerceIn(0f, 1f) * w
+        val y = yNorm.coerceIn(0f, 1f) * h
+        Log.i(TAG, "gestureLongPress norm=($xNorm,$yNorm) px=($x,$y)")
         val path = Path().apply { moveTo(x, y) }
-        val stroke = GestureDescription.StrokeDescription(path, 0, 600)
+        val stroke = GestureDescription.StrokeDescription(path, 0, 700)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return dispatchGesture(gesture, null, null)
     }
 
     fun gestureSwipe(
-        x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Int = 280
+        x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Int = 300
     ): Boolean {
-        val dm = resources.displayMetrics
+        val (w, h) = screenSize()
         val path = Path().apply {
-            moveTo(x1.coerceIn(0f, 1f) * dm.widthPixels, y1.coerceIn(0f, 1f) * dm.heightPixels)
-            lineTo(x2.coerceIn(0f, 1f) * dm.widthPixels, y2.coerceIn(0f, 1f) * dm.heightPixels)
+            moveTo(x1.coerceIn(0f, 1f) * w, y1.coerceIn(0f, 1f) * h)
+            lineTo(x2.coerceIn(0f, 1f) * w, y2.coerceIn(0f, 1f) * h)
         }
+        Log.i(TAG, "gestureSwipe ($x1,$y1)->($x2,$y2) dur=$durationMs")
         val stroke = GestureDescription.StrokeDescription(
-            path, 0, durationMs.coerceIn(80, 2000).toLong()
+            path, 0, durationMs.coerceIn(100, 2000).toLong()
         )
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return dispatchGesture(gesture, null, null)
@@ -79,7 +96,6 @@ class DexDeckAccessibilityService : AccessibilityService() {
                 val ok = focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
                 if (ok) return true
             }
-            // Fallback: focus + paste via clipboard not available without extra APIs
             false
         } catch (e: Exception) {
             Log.w(TAG, "typeText failed", e)
