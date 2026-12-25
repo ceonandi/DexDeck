@@ -130,17 +130,6 @@ fun ClientDashboardScreen(vm: MainViewModel) {
     var showSettings by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf(ClientPanel.TRACKPAD) }
 
-    if (showSettings) {
-        SettingsOverlay(
-            currentMode = AppMode.CLIENT,
-            onSwitchMode = {
-                try { vm.setMode(it) } catch (_: Exception) {}
-                showSettings = false
-            },
-            onClose = { showSettings = false }
-        )
-        return
-    }
 
 
     Row(modifier = Modifier.fillMaxSize().background(Bg)) {
