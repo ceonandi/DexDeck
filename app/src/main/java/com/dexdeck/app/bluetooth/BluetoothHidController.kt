@@ -1,23 +1,25 @@
 package com.dexdeck.app.bluetooth
 
+import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHidDevice
 import android.bluetooth.BluetoothHidDeviceAppSdpSettings
+import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.Executors
 
-/**
- * Makes this device (the phone) appear as a Bluetooth HID keyboard + mouse.
- * Requires API 28+ and BLUETOOTH_CONNECT + BLUETOOTH_ADVERTISE on API 31+.
- */
 class BluetoothHidController(private val context: Context) {
 
-    private val adapter: BluetoothAdapter? = BluetoothAdapter.getDefaultAdapter()
+    private val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+    private val adapter: BluetoothAdapter? = btManager?.adapter
     private var hidDevice: BluetoothHidDevice? = null
     private var host: BluetoothDevice? = null
     private val worker = Executors.newSingleThreadExecutor()
@@ -33,13 +35,31 @@ class BluetoothHidController(private val context: Context) {
         data class Error(val message: String) : HidState()
     }
 
+    fun hasPermissions(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        return ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
+    }
+
     fun start() {
+        if (!hasPermissions()) {
+            _state.value = HidState.Error("Bluetooth permissions missing")
+            return
+        }
         if (adapter == null || !adapter.isEnabled) {
             _state.value = HidState.Error("Bluetooth is off")
             return
         }
-        _state.value = HidState.Registering
-        adapter.getProfileProxy(context, profileListener, BluetoothProfile.HID_DEVICE)
+        try {
+            _state.value = HidState.Registering
+            adapter.getProfileProxy(context, profileListener, BluetoothProfile.HID_DEVICE)
+        } catch (e: SecurityException) {
+            Log.e(TAG, "start SecurityException", e)
+            _state.value = HidState.Error("Permission denied: ${e.message}")
+        } catch (e: Exception) {
+            Log.e(TAG, "start failed", e)
+            _state.value = HidState.Error(e.message ?: "Start failed")
+        }
     }
 
     fun stop() {
@@ -62,14 +82,18 @@ class BluetoothHidController(private val context: Context) {
             dy.coerceIn(-127, 127).toByte(),
             wheel.coerceIn(-127, 127).toByte()
         )
-        hidDevice?.sendReport(dev, REPORT_ID_MOUSE, report)
+        try {
+            hidDevice?.sendReport(dev, REPORT_ID_MOUSE, report)
+        } catch (_: Exception) {}
     }
 
     fun sendMouseClick(button: Int = 1) {
         sendMouse(0, 0, button)
         worker.execute {
-            Thread.sleep(40)
-            sendMouse(0, 0, 0)
+            try {
+                Thread.sleep(40)
+                sendMouse(0, 0, 0)
+            } catch (_: Exception) {}
         }
     }
 
@@ -78,39 +102,48 @@ class BluetoothHidController(private val context: Context) {
         val report = ByteArray(8)
         report[0] = modifier.toByte()
         report[2] = keyCode.toByte()
-        hidDevice?.sendReport(dev, REPORT_ID_KEYBOARD, report)
-        worker.execute {
-            Thread.sleep(30)
-            hidDevice?.sendReport(dev, REPORT_ID_KEYBOARD, ByteArray(8))
-        }
+        try {
+            hidDevice?.sendReport(dev, REPORT_ID_KEYBOARD, report)
+            worker.execute {
+                try {
+                    Thread.sleep(30)
+                    hidDevice?.sendReport(dev, REPORT_ID_KEYBOARD, ByteArray(8))
+                } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {}
     }
 
     fun sendText(text: String) {
         text.forEach { ch ->
             val (mod, code) = charToHid(ch) ?: return@forEach
             sendKey(mod, code)
-            Thread.sleep(20)
+            try { Thread.sleep(20) } catch (_: Exception) {}
         }
     }
 
     private val profileListener = object : BluetoothProfile.ServiceListener {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
             if (profile != BluetoothProfile.HID_DEVICE) return
-            hidDevice = proxy as BluetoothHidDevice
-            val sdp = BluetoothHidDeviceAppSdpSettings(
-                "DeXDeck",
-                "DeXDeck trackpad & keyboard",
-                "DeXDeck",
-                BluetoothHidDevice.SUBCLASS1_COMBO,
-                REPORT_DESCRIPTOR
-            )
-            val ok = hidDevice?.registerApp(sdp, null, null, worker, hidCallback) ?: false
-            if (!ok) {
-                _state.value = HidState.Error("Failed to register HID app")
-                return
+            try {
+                hidDevice = proxy as BluetoothHidDevice
+                val sdp = BluetoothHidDeviceAppSdpSettings(
+                    "DeXDeck",
+                    "DeXDeck trackpad & keyboard",
+                    "DeXDeck",
+                    BluetoothHidDevice.SUBCLASS1_COMBO,
+                    REPORT_DESCRIPTOR
+                )
+                val ok = hidDevice?.registerApp(sdp, null, null, worker, hidCallback) ?: false
+                if (!ok) {
+                    _state.value = HidState.Error("Failed to register HID app")
+                    return
+                }
+                _state.value = HidState.WaitingForConnection
+                Log.i(TAG, "HID app registered")
+            } catch (e: Exception) {
+                Log.e(TAG, "onServiceConnected failed", e)
+                _state.value = HidState.Error(e.message ?: "HID register failed")
             }
-            _state.value = HidState.WaitingForConnection
-            Log.i(TAG, "HID app registered, waiting for host connection")
         }
 
         override fun onServiceDisconnected(profile: Int) {
@@ -129,7 +162,7 @@ class BluetoothHidController(private val context: Context) {
         }
 
         override fun onConnectionStateChanged(device: BluetoothDevice, state: Int) {
-            Log.i(TAG, "onConnectionStateChanged state=$state name=${device.name}")
+            Log.i(TAG, "connection state=$state")
             when (state) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     host = device
@@ -143,12 +176,11 @@ class BluetoothHidController(private val context: Context) {
         }
 
         override fun onGetReport(device: BluetoothDevice, type: Byte, id: Byte, bufferSize: Int) {
-            // Reply with empty for now
-            hidDevice?.replyReport(device, type, id, byteArrayOf())
+            try { hidDevice?.replyReport(device, type, id, byteArrayOf()) } catch (_: Exception) {}
         }
 
         override fun onSetReport(device: BluetoothDevice, type: Byte, id: Byte, data: ByteArray) {
-            hidDevice?.reportError(device, BluetoothHidDevice.ERROR_RSP_SUCCESS.toByte())
+            try { hidDevice?.reportError(device, BluetoothHidDevice.ERROR_RSP_SUCCESS.toByte()) } catch (_: Exception) {}
         }
     }
 
@@ -157,15 +189,12 @@ class BluetoothHidController(private val context: Context) {
         const val REPORT_ID_KEYBOARD = 1
         const val REPORT_ID_MOUSE = 2
 
-        // Composite keyboard (ID 1) + mouse (ID 2) descriptor
         val REPORT_DESCRIPTOR: ByteArray = intArrayOf(
-            // Keyboard
             0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x85, 0x01,
             0x05, 0x07, 0x19, 0xE0, 0x29, 0xE7, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x08, 0x81, 0x02,
             0x95, 0x01, 0x75, 0x08, 0x81, 0x01,
             0x95, 0x06, 0x75, 0x08, 0x15, 0x00, 0x25, 0x65, 0x05, 0x07, 0x19, 0x00, 0x29, 0x65, 0x81, 0x00,
             0xC0,
-            // Mouse
             0x05, 0x01, 0x09, 0x02, 0xA1, 0x01, 0x85, 0x02,
             0x09, 0x01, 0xA1, 0x00,
             0x05, 0x09, 0x19, 0x01, 0x29, 0x03, 0x15, 0x00, 0x25, 0x01, 0x95, 0x03, 0x75, 0x01, 0x81, 0x02,

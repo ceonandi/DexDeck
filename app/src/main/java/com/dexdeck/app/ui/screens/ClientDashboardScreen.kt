@@ -259,9 +259,22 @@ private fun TrackpadPanel(vm: MainViewModel) {
                 },
                 color = TextSecondary, fontSize = 12.sp
             )
+            val permLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestMultiplePermissions()
+            ) { granted ->
+                if (granted.values.all { it }) vm.hid.start()
+                else vm.hid  // state already shows error
+            }
             TextButton(onClick = {
                 if (hidState is BluetoothHidController.HidState.Idle || hidState is BluetoothHidController.HidState.Error) {
-                    vm.hid.start()
+                    if (vm.hid.hasPermissions()) {
+                        vm.hid.start()
+                    } else {
+                        permLauncher.launch(arrayOf(
+                            android.Manifest.permission.BLUETOOTH_CONNECT,
+                            android.Manifest.permission.BLUETOOTH_ADVERTISE
+                        ))
+                    }
                 } else {
                     vm.hid.stop()
                 }
@@ -285,8 +298,7 @@ private fun TrackpadPanel(vm: MainViewModel) {
                                     vm.hid.sendMouseClick(1)
                                     feedback = "BT click"
                                 } else {
-                                    vm.sendCommand(ControlAction.GESTURE_TAP, stringValue = "$x,$y")
-                                    feedback = "Tap sent"
+                                    feedback = "Connect BT first"
                                 }
                             }
                         },
@@ -298,8 +310,7 @@ private fun TrackpadPanel(vm: MainViewModel) {
                                     vm.hid.sendMouseClick(2)
                                     feedback = "BT right-click"
                                 } else {
-                                    vm.sendCommand(ControlAction.GESTURE_LONG_PRESS, stringValue = "$x,$y")
-                                    feedback = "Long-press sent"
+                                    feedback = "Connect BT first"
                                 }
                             }
                         }
@@ -328,12 +339,7 @@ private fun TrackpadPanel(vm: MainViewModel) {
                                         vm.hid.sendMouse(dx, dy)
                                         feedback = "BT move"
                                     } else {
-                                        vm.sendCommand(
-                                            ControlAction.GESTURE_SWIPE,
-                                            intValue = 250,
-                                            stringValue = "$x1,$y1,$x2,$y2"
-                                        )
-                                        feedback = "Swipe sent"
+                                        feedback = "Connect BT first"
                                     }
                                 } else {
                                     feedback = "Tap sent"
@@ -389,7 +395,7 @@ private fun KeyboardPanel(vm: MainViewModel) {
         Button(
             onClick = {
                 if (text.isNotEmpty()) {
-                    if (vm.hid.isConnected) { vm.hid.sendText(text); } else { vm.sendCommand(ControlAction.TYPE_TEXT, stringValue = text) }
+                    if (vm.hid.isConnected) { vm.hid.sendText(text) } else { /* BT only */ }
                 }
             },
             enabled = text.isNotEmpty(),
