@@ -54,17 +54,16 @@ jobs:
             ## DeXDeck ${{ github.ref_name }}
 
             ### Changes
-            - Trackpad (tap / long-press / swipe) via Accessibility
-            - Type text on host from phone keyboard panel
-            - Host notifications list + dismiss on client
-            - QR pairing on host + scan/paste on client
-            - Favorite apps (star) on client
+            - UI colors match portfolio (pure black / white monochrome)
+            - Fixed IP parsing (no more truncated "192." hosts)
+            - Faster connection failure detection (TCP probe)
+            - Clearer errors when Host is unreachable
 
             ### Install
             1. Download `app-debug.apk` from Assets
             2. Install on tablet (HOST) and phone (CLIENT)
             3. Enable Accessibility + Notification access on HOST
-            4. Start Server, scan QR or enter IP + PIN
+            4. Start Server, enter full IP + PIN or scan QR
           files: app/build/outputs/apk/debug/*.apk
           draft: false
           prerelease: false
