@@ -133,7 +133,7 @@ fun HostScreen(vm: MainViewModel) {
                 Text("Run this on the DeX tablet", color = TextSecondary, fontSize = 13.sp)
             }
             StatusPill(text = statusText, color = statusColor)
-            Spacer(Modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             IconButton(onClick = { showSettings = true }, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Default.Settings, contentDescription = "Settings", tint = TextSecondary)
             }
@@ -304,7 +304,7 @@ fun HostScreen(vm: MainViewModel) {
                 modifier = Modifier.fillMaxWidth().height(48.dp)
             ) {
                 Icon(Icons.Default.Refresh, null, tint = Accent, modifier = Modifier.size(18.dp))
-                Spacer(Modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text("Refresh status")
             }
         }
