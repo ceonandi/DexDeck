@@ -54,16 +54,16 @@ jobs:
             ## DeXDeck ${{ github.ref_name }}
 
             ### Changes
-            - Trackpad more reliable (tap / long-press / swipe)
-            - Visual feedback on the phone when a gesture is sent
-            - Clearer errors if Accessibility is OFF on the tablet
-            - Better screen-size handling for DeX gestures
+            - Bluetooth HID trackpad + keyboard (phone acts as BT mouse/keyboard)
+            - All existing WiFi features preserved (telemetry, notifications, apps, volume, media)
+            - Trackpad prefers Bluetooth when connected, falls back to Accessibility otherwise
+            - Start/Stop Bluetooth HID button in the Trackpad panel
 
             ### Install
             1. Download `app-debug.apk` from Assets
             2. Install on tablet (HOST) and phone (CLIENT)
-            3. On the tablet: enable Accessibility for DeXDeck (required for touch)
-            4. Start Server, connect from the phone
+            3. On the phone: open Trackpad → Start BT → pair the phone from the tablet's Bluetooth settings
+            4. WiFi connection still needed for telemetry, notifications, and app launching
           files: app/build/outputs/apk/debug/*.apk
           draft: false
           prerelease: false
