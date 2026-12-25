@@ -473,7 +473,7 @@ private fun NavPanel(vm: MainViewModel) {
                         border = BorderStroke(1.dp, Border),
                         modifier = Modifier.weight(1f).height(72.dp)
                     ) {
-                        Row(Modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(icon, null, tint = Accent)
                             Spacer(Modifier.width(12.dp))
                             Text(label, color = TextPrimary, fontSize = 15.sp)
@@ -739,7 +739,7 @@ fun ConnectionScreen(
                 modifier = Modifier.fillMaxWidth(),
                 colors = fieldColors()
             )
-            Spacer(modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             OutlinedTextField(
                 value = port,
                 onValueChange = { port = it.filter { c -> c.isDigit() }.take(5) },
