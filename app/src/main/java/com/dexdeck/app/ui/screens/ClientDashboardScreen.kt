@@ -346,9 +346,9 @@ private fun TrackpadPanel(vm: MainViewModel) {
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            PanelBtn("Home", Modifier.weight(1f)) { vm.sendCommand(ControlAction.GLOBAL_HOME) }
-            PanelBtn("Back", Modifier.weight(1f)) { vm.sendCommand(ControlAction.GLOBAL_BACK) }
-            PanelBtn("Recents", Modifier.weight(1f)) { vm.sendCommand(ControlAction.GLOBAL_RECENTS) }
+            PanelBtn("Home", Modifier.weight(1f)) { if (vm.hid.isConnected) vm.hid.sendConsumer(0x0223) }
+            PanelBtn("Back", Modifier.weight(1f)) { if (vm.hid.isConnected) vm.hid.sendConsumer(0x0224) }
+            PanelBtn("Recents", Modifier.weight(1f)) { if (vm.hid.isConnected) vm.hid.sendConsumer(0x0221) }
         }
     }
 }
@@ -471,7 +471,7 @@ private fun MultimediaPanel(vm: MainViewModel, telemetry: TelemetryPayload) {
                 Slider(
                     value = sliderVal,
                     onValueChange = { sliderVal = it },
-                    onValueChangeFinished = { vm.sendCommand(ControlAction.SET_VOLUME, intValue = sliderVal.toInt()) },
+                    onValueChangeFinished = { if (vm.hid.isConnected) { if (sliderVal > 50) vm.hid.sendConsumer(0x00E9) else vm.hid.sendConsumer(0x00EA) } },
                     valueRange = 0f..100f,
                     modifier = Modifier.weight(1f),
                     colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Border)
@@ -498,7 +498,19 @@ private fun NavPanel(vm: MainViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 row.forEach { (label, icon, action) ->
                     Surface(
-                        onClick = { vm.sendCommand(action) },
+                        onClick = {
+                            if (vm.hid.isConnected) {
+                                when (action) {
+                                    ControlAction.GLOBAL_HOME -> vm.hid.sendConsumer(0x0223)
+                                    ControlAction.GLOBAL_BACK -> vm.hid.sendConsumer(0x0224)
+                                    ControlAction.GLOBAL_RECENTS -> vm.hid.sendConsumer(0x0221)
+                                    ControlAction.GLOBAL_NOTIFICATIONS -> vm.hid.sendConsumer(0x00B4)
+                                    ControlAction.GLOBAL_QUICK_SETTINGS -> vm.hid.sendConsumer(0x00B3)
+                                    ControlAction.LOCK_SCREEN -> vm.hid.sendConsumer(0x0030)
+                                    else -> {}
+                                }
+                            }
+                        },
                         shape = RoundedCornerShape(14.dp),
                         color = CardBg,
                         border = BorderStroke(1.dp, Border),
@@ -534,10 +546,18 @@ private fun NumpadPanel(vm: MainViewModel) {
                     Surface(
                         onClick = {
                             when (label) {
-                                "Vol−" -> vm.sendCommand(ControlAction.VOLUME_DOWN)
-                                "Vol+" -> vm.sendCommand(ControlAction.VOLUME_UP)
-                                "0" -> vm.sendCommand(ControlAction.VOLUME_MUTE)
-                                else -> if (vm.hid.isConnected) vm.hid.sendConsumer(0x00CD)
+                                "Vol−" -> if (vm.hid.isConnected) vm.hid.sendConsumer(0x00EA)
+                                "Vol+" -> if (vm.hid.isConnected) vm.hid.sendConsumer(0x00E9)
+                                "0" -> if (vm.hid.isConnected) vm.hid.sendKey(0, 39)
+                                else -> if (vm.hid.isConnected) {
+                                    val code = when (label) {
+                                        "1" -> 30; "2" -> 31; "3" -> 32
+                                        "4" -> 33; "5" -> 34; "6" -> 35
+                                        "7" -> 36; "8" -> 37; "9" -> 38
+                                        else -> 0
+                                    }
+                                    if (code != 0) vm.hid.sendKey(0, code)
+                                }
                             }
                         },
                         shape = RoundedCornerShape(12.dp),
@@ -564,8 +584,8 @@ private fun PresenterPanel(vm: MainViewModel) {
             PanelBtn("Next", Modifier.weight(1f).height(56.dp)) { if (vm.hid.isConnected) vm.hid.sendConsumer(0x00B5) }
         }
         PanelBtn("Play / Pause", Modifier.fillMaxWidth().height(56.dp)) { if (vm.hid.isConnected) vm.hid.sendConsumer(0x00CD) }
-        PanelBtn("Back", Modifier.fillMaxWidth().height(56.dp)) { vm.sendCommand(ControlAction.GLOBAL_BACK) }
-        PanelBtn("Home", Modifier.fillMaxWidth().height(56.dp)) { vm.sendCommand(ControlAction.GLOBAL_HOME) }
+        PanelBtn("Back", Modifier.fillMaxWidth().height(56.dp)) { if (vm.hid.isConnected) vm.hid.sendConsumer(0x0224) }
+        PanelBtn("Home", Modifier.fillMaxWidth().height(56.dp)) { if (vm.hid.isConnected) vm.hid.sendConsumer(0x0223) }
     }
 }
 
