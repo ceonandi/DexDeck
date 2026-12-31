@@ -65,11 +65,8 @@ dependencies {
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.datastore.preferences)
-    implementation(libs.okhttp)
-    implementation(libs.java.websocket)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.zxing.core)
 
     debugImplementation(libs.androidx.ui.tooling)
 }
